@@ -9,6 +9,7 @@ import { extractTextFromFile } from "../../lib/resume-parser"
 import { APIRouter } from "../../lib/api-router"
 import { buildResumeParsePrompt, buildInterviewPlanPrompt } from "../../lib/prompts"
 import { extractJson } from "../../lib/utils"
+import AuthButton from "../../components/auth-button"
 
 type Step = 1 | 2 | 3
 type LoadPhase = "idle" | "parse" | "plan"
@@ -246,6 +247,7 @@ export default function SetupPage() {
             <span className="hidden sm:inline text-[11px] uppercase tracking-[0.14em] text-[#8A827C]">
               Agent setup
             </span>
+            <AuthButton />
             <Link
               href="/settings"
               className="text-[rgba(49,45,43,0.70)] text-sm font-medium font-sans hover:text-[#37322F] transition-colors"
