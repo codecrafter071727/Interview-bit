@@ -1,6 +1,18 @@
 import { PrismaClient } from "@prisma/client"
 
-const globalForPrisma = globalThis as unknown as { prisma: PrismaClient | undefined }
+// Bump when schema fields change so Next.js hot-reload drops a stale singleton.
+const SCHEMA_VERSION = 2
+
+const globalForPrisma = globalThis as unknown as {
+  prisma: PrismaClient | undefined
+  prismaSchemaVersion?: number
+}
+
+if (globalForPrisma.prismaSchemaVersion !== SCHEMA_VERSION) {
+  void globalForPrisma.prisma?.$disconnect().catch(() => undefined)
+  globalForPrisma.prisma = undefined
+  globalForPrisma.prismaSchemaVersion = SCHEMA_VERSION
+}
 
 export const prisma =
   globalForPrisma.prisma ??

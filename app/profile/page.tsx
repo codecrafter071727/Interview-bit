@@ -56,9 +56,9 @@ export default function ProfilePage() {
       setLoading(true)
       try {
         const res = await fetch("/api/interviews")
-        if (!res.ok) throw new Error("Failed to load profile")
-        const json = (await res.json()) as ProfilePayload
-        if (!cancelled) setData(json)
+        const json = await res.json()
+        if (!res.ok) throw new Error(json?.error || "Failed to load profile")
+        if (!cancelled) setData(json as ProfilePayload)
       } catch (err) {
         if (!cancelled) setError((err as Error).message)
       } finally {
