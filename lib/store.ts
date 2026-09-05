@@ -88,6 +88,10 @@ export type InterviewStatus =
   | "evaluating"
   | "done"
 
+/** Live interview progression inside a session */
+export type InterviewPhase = "opening" | "rounds" | "closing" | "done"
+
+
 export type InputMode = "voice" | "text"
 
 export type InterviewType = "Technical" | "Behavioral" | "HR" | "Mixed"
@@ -175,8 +179,10 @@ interface SessionState {
   difficulty: Difficulty
   interviewPlan: InterviewPlan | null
   messages: Message[]
-  currentRoundIndex: number
+  currentRoundIndex: number // -1 = opening warm-up; 0..n-1 = planned rounds
+  phase: InterviewPhase
   isFollowUp: boolean
+  followUpCount: number
   report: EvaluationReport | null
 
   // Actions
@@ -190,7 +196,10 @@ interface SessionState {
   setInterviewPlan: (plan: InterviewPlan) => void
   addMessage: (message: Omit<Message, "id" | "timestamp">) => void
   advanceRound: () => void
+  setPhase: (phase: InterviewPhase) => void
   setIsFollowUp: (v: boolean) => void
+  incrementFollowUp: () => void
+  resetFollowUps: () => void
   setReport: (report: EvaluationReport) => void
   resetSession: () => void
 }
@@ -205,8 +214,10 @@ const sessionDefaults = {
   difficulty: "Mid" as Difficulty,
   interviewPlan: null,
   messages: [],
-  currentRoundIndex: 0,
+  currentRoundIndex: -1,
+  phase: "opening" as InterviewPhase,
   isFollowUp: false,
+  followUpCount: 0,
   report: null,
 }
 
@@ -220,7 +231,16 @@ export const useSessionStore = create<SessionState>()((set) => ({
   setTargetCompany: (company) => set({ targetCompany: company }),
   setInterviewType: (type) => set({ interviewType: type }),
   setDifficulty: (level) => set({ difficulty: level }),
-  setInterviewPlan: (plan) => set({ interviewPlan: plan }),
+  setInterviewPlan: (plan) =>
+    set({
+      interviewPlan: plan,
+      currentRoundIndex: -1,
+      phase: "opening",
+      isFollowUp: false,
+      followUpCount: 0,
+      messages: [],
+      report: null,
+    }),
   addMessage: (msg) =>
     set((state) => ({
       messages: [
@@ -235,9 +255,18 @@ export const useSessionStore = create<SessionState>()((set) => ({
   advanceRound: () =>
     set((state) => ({
       currentRoundIndex: state.currentRoundIndex + 1,
+      phase: "rounds" as InterviewPhase,
       isFollowUp: false,
+      followUpCount: 0,
     })),
+  setPhase: (phase) => set({ phase, isFollowUp: false, followUpCount: 0 }),
   setIsFollowUp: (v) => set({ isFollowUp: v }),
+  incrementFollowUp: () =>
+    set((state) => ({
+      isFollowUp: true,
+      followUpCount: state.followUpCount + 1,
+    })),
+  resetFollowUps: () => set({ isFollowUp: false, followUpCount: 0 }),
   setReport: (report) => set({ report }),
   resetSession: () => set({ ...sessionDefaults }),
 }))

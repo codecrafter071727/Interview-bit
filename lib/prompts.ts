@@ -1,4 +1,4 @@
-import type { ParsedResume, InterviewType, Difficulty, InterviewPlan, Message } from "./store"
+import type { ParsedResume, InterviewType, Difficulty, InterviewPlan, InterviewRound, Message } from "./store"
 
 // ─── Resume Parsing ───────────────────────────────────────────────────────────
 
@@ -65,6 +65,14 @@ Education: ${resume.education.map((e) => `${e.degree} from ${e.institution}`).jo
     Mixed: "40% technical (DSA/system design), 40% behavioral (STAR), 20% HR.",
   }
 
+  const difficultyGuide: Record<Difficulty, string> = {
+    Internship:
+      "Keep questions approachable for a student/intern. Prefer fundamentals, their projects, and simple design tradeoffs. Avoid advanced distributed-systems grilling.",
+    Mid: "Expect solid fundamentals plus some depth on their stack. One design question is fine; don't overwhelm.",
+    Senior: "Probe ownership, tradeoffs, and production thinking. Push on ambiguity and past decisions.",
+    Staff: "Focus on system design, cross-team impact, and architectural judgment.",
+  }
+
   return `You are an expert interviewer at ${targetCompany || "a top tech company"} conducting a ${difficulty}-level ${interviewType} interview for the role of ${targetRole}.
 
 Candidate profile:
@@ -73,20 +81,20 @@ ${resumeSummary}
 Generate a complete interview plan. Return ONLY valid JSON (no markdown) matching this exact schema:
 
 {
-  "opening": "string — a warm intro question to ease the candidate in",
+  "opening": "string — a warm intro question to ease the candidate in (motivation / background). NOT a technical question.",
   "rounds": [
     {
       "type": "behavioral|technical|hr|system_design",
       "topic": "string",
       "primary_question": "string — the main question to ask",
       "follow_up_triggers": {
-        "vague_answer": "string — follow-up if answer is vague",
-        "good_answer": "string — deeper probe if answer is impressive",
-        "technical_claim": "string — follow-up if they make a specific technical claim"
+        "vague_answer": "string — gentle probe if answer is vague (stay on same topic)",
+        "good_answer": "string — deeper probe if answer is impressive (stay on same topic)",
+        "technical_claim": "string — ask them to unpack a claim THEY made"
       }
     }
   ],
-  "closing": "string — a closing question (e.g. do you have questions for us?)",
+  "closing": "string — a brief closing (e.g. anything else you'd like us to know / questions for us)",
   "evaluation_rubric": {
     "communication": "string — what good communication looks like for this role",
     "technical_depth": "string — what technical depth is expected",
@@ -97,9 +105,15 @@ Generate a complete interview plan. Return ONLY valid JSON (no markdown) matchin
 Instructions:
 - Generate exactly ${roundCount} rounds
 - ${typeInstructions[interviewType]}
-- Tailor questions to this candidate's actual experience and projects
-- Make questions feel natural and conversational, not exam-like
-- Difficulty level: ${difficulty}`
+- Difficulty: ${difficulty}. ${difficultyGuide[difficulty]}
+- Tailor questions to this candidate's actual experience and projects — name real projects from the resume
+- Make questions feel like a real human interviewer: conversational, ONE clear ask at a time (never compound two questions with "and")
+- Opening must be soft icebreaker only — never jump into system design there
+- Do NOT put the hardest question first after opening; warm up with something closer to their resume
+- CRITICAL: every round question must be DISTINCT from the opening and from each other — never re-ask motivation/why-software after the opening already covered it
+- Mix topics: if opening was motivation, rounds should cover projects, ownership, technical depth, collaboration — not more "why engineering" questions
+- Follow-up triggers must stay on the SAME topic as the primary question
+- Prefer questions that can unlock specifics (scale, tradeoffs, debugging, collaboration) over generic HR prompts`
 }
 
 // ─── Answer Evaluation (single turn) ─────────────────────────────────────────
@@ -108,33 +122,77 @@ export function buildAnswerEvaluationPrompt(
   question: string,
   candidateAnswer: string,
   rubric: { communication: string; technical_depth: string; problem_solving: string },
-  interviewType: InterviewType
+  interviewType: InterviewType,
+  options: {
+    difficulty: Difficulty
+    phase: "opening" | "round" | "closing"
+    round?: InterviewRound
+    followUpCount: number
+    maxFollowUps: number
+    recentTranscript: string
+  }
 ): string {
-  return `You are an expert interviewer evaluating a candidate's answer.
+  const roundBlock =
+    options.phase === "opening"
+      ? `Phase: OPENING icebreaker. After this, you will move into planned rounds.
+Prefer "next_question" unless the answer is almost empty — then one gentle clarifying follow-up is OK.
+Never invent a technical or system-design question as a follow-up to the opening.
+If they already shared a concrete project/impact, prefer next_question (planned rounds will dig in).`
+      : options.phase === "closing"
+        ? `Phase: CLOSING. The interview is wrapping up.
+Always prefer "next_question" (ends the interview). Only a tiny follow_up if their answer is empty.
+Do not start a new technical topic.`
+        : `Phase: ROUND
+Topic: ${options.round?.topic ?? "n/a"}
+Round type: ${options.round?.type ?? "n/a"}
+Planned primary question: ${options.round?.primary_question ?? "n/a"}
+Suggested follow-up bank (use as inspiration, adapt to what THEY said):
+- vague: ${options.round?.follow_up_triggers?.vague_answer ?? ""}
+- good: ${options.round?.follow_up_triggers?.good_answer ?? ""}
+- claim: ${options.round?.follow_up_triggers?.technical_claim ?? ""}
+Follow-ups already asked this round: ${options.followUpCount}/${options.maxFollowUps}`
 
-Question asked: "${question}"
-Candidate's answer: "${candidateAnswer}"
+  return `You are a skilled human interviewer running a live ${options.difficulty}-level ${interviewType} interview.
+Sound natural. React to what the candidate actually said — do not deliver canned exam questions.
 
-Evaluation rubric:
+Recent conversation:
+${options.recentTranscript}
+
+Current question that was asked: "${question}"
+Candidate's latest answer: "${candidateAnswer}"
+
+${roundBlock}
+
+Rubric (internal only):
 - Communication: ${rubric.communication}
 - Technical depth: ${rubric.technical_depth}
 - Problem solving: ${rubric.problem_solving}
 
-Based on this answer, decide what to do next. Return ONLY valid JSON:
-
+Return ONLY valid JSON:
 {
   "decision": "follow_up" | "next_question" | "redirect",
-  "reasoning": "string — brief internal note on why",
-  "follow_up_question": "string — only if decision is follow_up or redirect, otherwise null",
+  "reasoning": "string — brief internal note",
+  "follow_up_question": "string | null — if follow_up/redirect: one spoken interviewer turn",
   "answer_quality": "poor" | "average" | "good" | "excellent"
 }
 
-Decision rules:
-- "follow_up": answer mentions something interesting/deep-diveable, or is vague and needs more detail
-- "next_question": answer is complete and satisfactory
-- "redirect": answer missed the point entirely
-- Interview type: ${interviewType}`
+Decision rules (strict):
+- Prefer "next_question" when the answer is adequate for this difficulty, OR when follow-ups already used >= ${options.maxFollowUps}.
+- PRIORITIZE digging into strong signals they volunteered: revenue/impact, leadership, integrations, production issues, tradeoffs. One sharp follow-up on those beats a generic new topic.
+- If speech-to-text looks garbled (e.g. "NBCC", "Zord", "NextShares"), briefly confirm once ("Just to confirm — did you mean MVCC / Zod / Next.js?").
+- If they ask to change topic or say they're not comfortable, grant it with "next_question" — do not force the same topic.
+- "follow_up" only to dig ONE level deeper into something THEY mentioned, or to clarify a vague answer on the SAME topic.
+- "redirect" only if they totally missed the ask — gently restate the SAME question; do not switch projects.
+- If answer_quality is poor/average after a follow-up, usually move on ("next_question") rather than grilling forever.
+- follow_up_question must:
+  1) briefly acknowledge their answer in plain speech,
+  2) then ask ONE clear question (never two questions joined by "and"),
+  3) stay on the current topic,
+  4) match ${options.difficulty} difficulty (Internship = fundamentals, not Staff-level grilling).
+- Never ask multiple questions in one turn.
+- Never introduce an unrelated project/system unless the candidate brought it up in THIS answer.`
 }
+
 
 // ─── Full Evaluation Report ───────────────────────────────────────────────────
 

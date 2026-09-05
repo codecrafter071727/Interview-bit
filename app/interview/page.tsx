@@ -12,6 +12,8 @@ import type { AvatarState } from "../../components/avatar"
 import MicButton from "../../components/mic-button"
 import { useVoice } from "../../hooks/use-voice"
 
+const MAX_FOLLOW_UPS = 2
+
 export default function InterviewPage() {
   const router = useRouter()
   const session = useSessionStore()
@@ -22,115 +24,62 @@ export default function InterviewPage() {
   const [textInput, setTextInput] = useState("")
   const [isAIThinking, setIsAIThinking] = useState(false)
   const [isFinished, setIsFinished] = useState(false)
-  const initialized = useRef(false)
   const chatEndRef = useRef<HTMLDivElement>(null)
+  const busyRef = useRef(false) // prevent double-submit / double-advance races
 
   const plan = session.interviewPlan
-  const currentRound = plan?.rounds?.[session.currentRoundIndex]
+  const phase = session.phase
+  const inOpening = phase === "opening"
+  const inClosing = phase === "closing"
+  const currentRound = phase === "rounds" ? plan?.rounds?.[session.currentRoundIndex] : undefined
   const totalRounds = plan?.rounds?.length ?? 0
 
-  // ── Redirect if no plan ──
   useEffect(() => {
-    if (!plan) {
-      router.push("/setup")
-    }
+    if (!plan) router.push("/setup")
   }, [plan, router])
 
-  // ── Auto-scroll chat ──
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [session.messages])
 
-  // ── Start interview with opening question ──
-  useEffect(() => {
-    if (initialized.current || !plan) return
-    initialized.current = true
-    askQuestion(plan.opening)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan])
-
   const apiRouter = useRef(new APIRouter(groqKeys, geminiKeys))
 
-  // ── Speak a question via TTS + update avatar + add to chat ──
   const askQuestion = useCallback(async (questionText: string) => {
     session.addMessage({ role: "interviewer", content: questionText })
     setAvatarState("speaking")
-
     await voice.speak(questionText, () => {
       setAvatarState("listening")
     })
   }, [session, voice])
 
-  // ── Submit an answer and let AI decide follow-up or next ──
-  const handleSubmitAnswer = useCallback(async (answerText: string) => {
-    if (!answerText.trim() || !plan || !currentRound) return
-
-    session.addMessage({ role: "candidate", content: answerText })
-    setTextInput("")
-    setIsAIThinking(true)
-    setAvatarState("thinking")
-
-    try {
-      const prompt = buildAnswerEvaluationPrompt(
-        session.messages[session.messages.length - 2]?.content ?? currentRound.primary_question,
-        answerText,
-        plan.evaluation_rubric,
-        session.interviewType
-      )
-
-      const responseStr = await apiRouter.current.call([{ role: "user", content: prompt }], { json: true })
-      const evaluation = extractJson<{
-        decision?: string
-        follow_up_question?: string
-      }>(responseStr)
-
-      if (evaluation.decision === "follow_up" || evaluation.decision === "redirect") {
-        if (evaluation.follow_up_question) {
-          await askQuestion(evaluation.follow_up_question)
-        } else {
-          await advanceToNext()
-        }
-      } else {
-        await advanceToNext()
-      }
-    } catch (err) {
-      console.error("AI evaluation error:", err)
-      // On error, just move forward
-      await advanceToNext()
-    } finally {
-      setIsAIThinking(false)
-    }
-  }, [plan, currentRound, session, askQuestion, apiRouter])
-
-  const advanceToNext = useCallback(async () => {
+  // Start opening once per plan — never re-fire if messages already exist (remount-safe)
+  useEffect(() => {
     if (!plan) return
-    const nextIndex = session.currentRoundIndex + 1
-
-    if (nextIndex >= totalRounds) {
-      // Closing question then go to evaluation
-      session.addMessage({ role: "interviewer", content: plan.closing })
-      setAvatarState("speaking")
-      await voice.speak(plan.closing, async () => {
-        setAvatarState("idle")
-        await generateReport()
-      })
-    } else {
-      session.advanceRound()
-      const nextRound = plan.rounds[nextIndex]
-      await askQuestion(nextRound.primary_question)
-    }
-  }, [plan, session, totalRounds, voice, askQuestion])
+    if (session.messages.length > 0) return
+    if (phase !== "opening") return
+    if (busyRef.current) return
+    busyRef.current = true
+    ;(async () => {
+      try {
+        await askQuestion(plan.opening)
+      } finally {
+        busyRef.current = false
+      }
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan?.opening])
 
   const generateReport = useCallback(async () => {
-    if (!plan) return
+    if (!plan || isFinished) return
     setIsFinished(true)
+    session.setPhase("done")
     session.setStatus("evaluating")
     setAvatarState("thinking")
 
     try {
       const prompt = buildEvaluationReportPrompt(
         plan,
-        session.messages,
+        useSessionStore.getState().messages,
         session.targetRole,
         session.difficulty
       )
@@ -141,11 +90,140 @@ export default function InterviewPage() {
       router.push(`/report/${session.sessionId}`)
     } catch (err) {
       console.error("Report generation failed:", err)
+      session.setStatus("done")
       router.push(`/report/${session.sessionId}`)
     }
-  }, [plan, session, router, apiRouter])
+  }, [plan, session, router, isFinished])
 
-  // ── Voice: shared handler for both manual stop and silence auto-stop ──
+  const advanceToNext = useCallback(async () => {
+    if (!plan) return
+    const state = useSessionStore.getState()
+
+    // Opening → first round
+    if (state.phase === "opening" || state.currentRoundIndex < 0) {
+      session.advanceRound() // -1 → 0, phase → rounds
+      await askQuestion(plan.rounds[0].primary_question)
+      return
+    }
+
+    // Closing answer → report
+    if (state.phase === "closing") {
+      await generateReport()
+      return
+    }
+
+    const nextIndex = state.currentRoundIndex + 1
+    if (nextIndex >= totalRounds) {
+      session.setPhase("closing")
+      await askQuestion(plan.closing)
+      return
+    }
+
+    session.advanceRound()
+    await askQuestion(plan.rounds[nextIndex].primary_question)
+  }, [plan, session, totalRounds, askQuestion, generateReport])
+
+  const handleSubmitAnswer = useCallback(async (answerText: string) => {
+    if (!answerText.trim() || !plan) return
+    if (isFinished || phase === "done") return
+    if (busyRef.current) return
+    busyRef.current = true
+
+    session.addMessage({ role: "candidate", content: answerText })
+    setTextInput("")
+    setIsAIThinking(true)
+    setAvatarState("thinking")
+
+    try {
+      const state = useSessionStore.getState()
+      const messagesAfter = state.messages
+      const lastInterviewer =
+        [...messagesAfter].reverse().find((m) => m.role === "interviewer")?.content ??
+        (state.phase === "opening"
+          ? plan.opening
+          : state.phase === "closing"
+            ? plan.closing
+            : currentRound?.primary_question ?? "")
+
+      const recentTranscript = messagesAfter
+        .slice(-10)
+        .map((m) => `${m.role === "interviewer" ? "Interviewer" : "Candidate"}: ${m.content}`)
+        .join("\n")
+
+      const evalPhase =
+        state.phase === "opening" ? "opening" : state.phase === "closing" ? "closing" : "round"
+      const maxFollowUps = evalPhase === "opening" || evalPhase === "closing" ? 1 : MAX_FOLLOW_UPS
+
+      // Closing: usually wrap immediately after one answer
+      if (evalPhase === "closing" && state.followUpCount >= 1) {
+        await generateReport()
+        return
+      }
+
+      if (state.followUpCount >= maxFollowUps) {
+        await advanceToNext()
+        return
+      }
+
+      const prompt = buildAnswerEvaluationPrompt(
+        lastInterviewer,
+        answerText,
+        plan.evaluation_rubric,
+        session.interviewType,
+        {
+          difficulty: session.difficulty,
+          phase: evalPhase,
+          round: currentRound,
+          followUpCount: state.followUpCount,
+          maxFollowUps,
+          recentTranscript,
+        }
+      )
+
+      const responseStr = await apiRouter.current.call([{ role: "user", content: prompt }], { json: true })
+      const evaluation = extractJson<{
+        decision?: string
+        follow_up_question?: string
+      }>(responseStr)
+
+      // Closing answers should end the interview unless tiny clarification needed
+      if (evalPhase === "closing") {
+        if (
+          evaluation.decision === "follow_up" &&
+          evaluation.follow_up_question &&
+          state.followUpCount < 1
+        ) {
+          session.incrementFollowUp()
+          await askQuestion(evaluation.follow_up_question)
+        } else {
+          await generateReport()
+        }
+        return
+      }
+
+      const wantsFollowUp =
+        (evaluation.decision === "follow_up" || evaluation.decision === "redirect") &&
+        Boolean(evaluation.follow_up_question)
+
+      if (wantsFollowUp && evaluation.follow_up_question) {
+        session.incrementFollowUp()
+        await askQuestion(evaluation.follow_up_question)
+      } else {
+        await advanceToNext()
+      }
+    } catch (err) {
+      console.error("AI evaluation error:", err)
+      if (useSessionStore.getState().phase === "closing") {
+        await generateReport()
+      } else {
+        await advanceToNext()
+      }
+    } finally {
+      setIsAIThinking(false)
+      busyRef.current = false
+    }
+  }, [plan, currentRound, phase, session, askQuestion, advanceToNext, generateReport, isFinished])
+
   const handleMicStop = useCallback(async () => {
     const transcript = await voice.stopListening()
     if (transcript.trim()) {
@@ -154,12 +232,28 @@ export default function InterviewPage() {
   }, [voice, handleSubmitAnswer])
 
   const handleSkip = useCallback(async () => {
-    await advanceToNext()
-  }, [advanceToNext])
+    if (busyRef.current || isFinished || phase === "done") return
+    busyRef.current = true
+    setIsAIThinking(true)
+    try {
+      if (phase === "closing") {
+        await generateReport()
+      } else {
+        await advanceToNext()
+      }
+    } finally {
+      setIsAIThinking(false)
+      busyRef.current = false
+    }
+  }, [advanceToNext, generateReport, isFinished, phase])
 
   const handleAskClarification = useCallback(async () => {
-    if (!currentRound) return
-    const clarificationPrompt = `You are a professional interviewer. The candidate asked for clarification. Rephrase or add context to this question in 1-2 sentences without giving away the answer: "${currentRound.primary_question}"`
+    if (busyRef.current || isFinished || phase === "done" || phase === "closing") return
+    const baseQuestion = inOpening ? plan?.opening : currentRound?.primary_question
+    if (!baseQuestion) return
+
+    busyRef.current = true
+    const clarificationPrompt = `You are a professional interviewer. The candidate asked for clarification. Rephrase or add context to this question in 1-2 sentences without giving away the answer: "${baseQuestion}"`
     setIsAIThinking(true)
     setAvatarState("thinking")
     try {
@@ -169,34 +263,53 @@ export default function InterviewPage() {
       // ignore
     } finally {
       setIsAIThinking(false)
+      busyRef.current = false
     }
-  }, [currentRound, askQuestion, apiRouter])
+  }, [inOpening, plan, currentRound, askQuestion, isFinished, phase])
 
   if (!plan) return null
 
-  const isInteractable = !isAIThinking && avatarState !== "speaking" && !isFinished
+  const isInteractable =
+    !isAIThinking &&
+    avatarState !== "speaking" &&
+    !isFinished &&
+    phase !== "done"
+
+  const progressLabel =
+    isFinished || phase === "done"
+      ? "Finishing up..."
+      : inOpening
+        ? "Warm-up"
+        : inClosing
+          ? "Closing"
+          : `Round ${session.currentRoundIndex + 1} of ${totalRounds}`
 
   return (
     <div className="w-full h-screen bg-[#F7F5F3] flex flex-col overflow-hidden">
-      {/* Header bar */}
       <div className="flex-shrink-0 h-14 border-b border-[rgba(55,50,47,0.12)] bg-white/80 backdrop-blur-sm flex items-center justify-between px-6">
         <Link href="/" className="text-[#37322F] text-base font-medium font-sans">InterviewAI</Link>
 
         <div className="flex items-center gap-4">
-          {/* Round progress */}
           <div className="hidden sm:flex items-center gap-2">
             {plan.rounds.map((_, i) => (
               <div
                 key={i}
-                className={`w-2 h-2 rounded-full transition-all ${i < session.currentRoundIndex ? "bg-[#37322F]" : i === session.currentRoundIndex ? "bg-[#37322F] scale-125" : "bg-[rgba(55,50,47,0.2)]"}`}
+                className={`w-2 h-2 rounded-full transition-all ${
+                  inOpening || inClosing || phase === "done"
+                    ? i < session.currentRoundIndex || phase === "closing" || phase === "done"
+                      ? "bg-[#37322F]"
+                      : "bg-[rgba(55,50,47,0.2)]"
+                    : i < session.currentRoundIndex
+                      ? "bg-[#37322F]"
+                      : i === session.currentRoundIndex
+                        ? "bg-[#37322F] scale-125"
+                        : "bg-[rgba(55,50,47,0.2)]"
+                }`}
               />
             ))}
           </div>
-          <div className="text-[#605A57] text-xs font-medium">
-            {isFinished ? "Finishing up..." : `Round ${Math.min(session.currentRoundIndex + 1, totalRounds)} of ${totalRounds}`}
-          </div>
+          <div className="text-[#605A57] text-xs font-medium">{progressLabel}</div>
 
-          {/* Mode toggle */}
           <button
             onClick={() => setInputMode(inputMode === "voice" ? "text" : "voice")}
             className="px-3 py-1 border border-[rgba(55,50,47,0.2)] rounded-full text-[#605A57] text-xs font-medium hover:border-[#37322F] transition-colors"
@@ -206,14 +319,15 @@ export default function InterviewPage() {
         </div>
       </div>
 
-      {/* Main split layout */}
       <div className="flex-1 flex min-h-0">
-        {/* Left: Avatar panel */}
         <div className="w-[42%] flex-shrink-0 bg-[#1A1815] flex flex-col items-center justify-center gap-4 p-6">
           <Avatar state={avatarState} className="w-full max-w-[320px] aspect-[3/4]" />
-
           <div className="text-white/40 text-xs text-center">
-            {currentRound ? (
+            {inOpening ? (
+              <span>Introduction</span>
+            ) : inClosing ? (
+              <span>Wrap-up</span>
+            ) : currentRound ? (
               <span className="capitalize">{currentRound.type} · {currentRound.topic}</span>
             ) : (
               <span>Interview in progress</span>
@@ -221,9 +335,7 @@ export default function InterviewPage() {
           </div>
         </div>
 
-        {/* Right: Chat + input panel */}
         <div className="flex-1 flex flex-col min-h-0">
-          {/* Chat messages */}
           <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-4">
             {session.messages.map((msg) => (
               <div
@@ -242,13 +354,16 @@ export default function InterviewPage() {
               </div>
             ))}
 
-            {/* AI thinking indicator */}
             {isAIThinking && (
               <div className="flex justify-start">
                 <div className="px-4 py-3 bg-[#37322F]/10 rounded-2xl rounded-tl-sm flex items-center gap-2">
                   <div className="flex gap-1">
                     {[0, 1, 2].map((i) => (
-                      <div key={i} className="w-2 h-2 rounded-full bg-[#37322F]/60 animate-bounce" style={{ animationDelay: `${i * 0.15}s` }} />
+                      <div
+                        key={i}
+                        className="w-2 h-2 rounded-full bg-[#37322F]/60 animate-bounce"
+                        style={{ animationDelay: `${i * 0.15}s` }}
+                      />
                     ))}
                   </div>
                   <span className="text-[#605A57] text-xs">AI is thinking...</span>
@@ -268,10 +383,8 @@ export default function InterviewPage() {
             <div ref={chatEndRef} />
           </div>
 
-          {/* Input area */}
-          {!isFinished && (
+          {!isFinished && phase !== "done" && (
             <div className="flex-shrink-0 border-t border-[rgba(55,50,47,0.12)] bg-white p-4 flex flex-col gap-3">
-              {/* Voice mode */}
               {inputMode === "voice" && (
                 <div className="flex flex-col items-center gap-3">
                   <MicButton
@@ -287,7 +400,6 @@ export default function InterviewPage() {
                 </div>
               )}
 
-              {/* Text mode */}
               {inputMode === "text" && (
                 <div className="flex gap-2">
                   <textarea
@@ -314,22 +426,23 @@ export default function InterviewPage() {
                 </div>
               )}
 
-              {/* Action buttons */}
               <div className="flex gap-2 justify-center">
                 <button
                   onClick={handleSkip}
                   disabled={!isInteractable}
                   className="px-4 py-1.5 border border-[rgba(55,50,47,0.2)] rounded-full text-[#605A57] text-xs font-medium hover:border-[#37322F] transition-colors disabled:opacity-40"
                 >
-                  Skip →
+                  {inClosing ? "Finish →" : "Skip →"}
                 </button>
-                <button
-                  onClick={handleAskClarification}
-                  disabled={!isInteractable}
-                  className="px-4 py-1.5 border border-[rgba(55,50,47,0.2)] rounded-full text-[#605A57] text-xs font-medium hover:border-[#37322F] transition-colors disabled:opacity-40"
-                >
-                  Ask for clarification
-                </button>
+                {!inClosing && (
+                  <button
+                    onClick={handleAskClarification}
+                    disabled={!isInteractable}
+                    className="px-4 py-1.5 border border-[rgba(55,50,47,0.2)] rounded-full text-[#605A57] text-xs font-medium hover:border-[#37322F] transition-colors disabled:opacity-40"
+                  >
+                    Ask for clarification
+                  </button>
+                )}
               </div>
             </div>
           )}
