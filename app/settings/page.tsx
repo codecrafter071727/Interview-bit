@@ -30,7 +30,7 @@ export default function SettingsPage() {
       const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-        body: JSON.stringify({ model: "llama-3.3-70b-versatile", messages: [{ role: "user", content: "Hi" }], max_tokens: 5 }),
+        body: JSON.stringify({ model: "openai/gpt-oss-20b", messages: [{ role: "user", content: "Hi" }], max_tokens: 5 }),
       })
       setValidationResults((prev) => ({ ...prev, [id]: res.ok ? "valid" : "invalid" }))
     } catch {
@@ -132,7 +132,7 @@ export default function SettingsPage() {
           {/* ── Gemini Keys ── */}
           <SettingsCard
             title="Gemini API Keys (fallback)"
-            description="Used when all Groq keys are rate-limited. Gemini 2.0 Flash Lite is the fallback model."
+            description="Used when all Groq keys are rate-limited. Gemini 3.5 Flash Lite is the fallback model."
             docsHref="https://aistudio.google.com/app/apikey"
             docsLabel="Get free Gemini key →"
           >

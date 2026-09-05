@@ -21,19 +21,16 @@ export default function DocumentationSection() {
 
   const cards = [
     {
-      title: "Plan your schedules",
-      description: "Explore your data, build your dashboard,\nbring your team together.",
-      image: "/modern-dashboard-interface-with-data-visualization.jpg",
+      title: "Master behavioral questions",
+      description: "Practice answering tough cultural fit and situational questions with an AI that actively listens and probes deeper.",
     },
     {
-      title: "Data to insights in minutes",
-      description: "Transform raw data into actionable insights\nwith powerful analytics tools.",
-      image: "/analytics-dashboard.png",
+      title: "Tailored to your role",
+      description: "Whether you're applying for Software Engineering or Product Management, the interview adapts to your specific industry.",
     },
     {
-      title: "Collaborate seamlessly",
-      description: "Work together in real-time with your team\nand share insights instantly.",
-      image: "/team-collaboration-interface-with-shared-workspace.jpg",
+      title: "Actionable feedback",
+      description: "Get a comprehensive breakdown of your performance, including hiring recommendations and examples of what a great answer looks like.",
     },
   ]
 
@@ -60,15 +57,15 @@ export default function DocumentationSection() {
             icon={
               <div className="w-[10.50px] h-[10.50px] outline outline-[1.17px] outline-[#37322F] outline-offset-[-0.58px] rounded-full"></div>
             }
-            text="Platform Features"
+            text="Why InterviewAI?"
           />
           <div className="self-stretch text-center flex justify-center flex-col text-[#49423D] text-3xl md:text-5xl font-semibold leading-tight md:leading-[60px] font-sans tracking-tight">
-            Streamline your business operations
+            Practice makes perfect
           </div>
           <div className="self-stretch text-center text-[#605A57] text-base font-normal leading-7 font-sans">
-            Manage schedules, analyze data, and collaborate with your team
+            Don't let nerves ruin your dream job opportunity.
             <br />
-            all in one powerful platform.
+            Prepare with lifelike interviews that build your confidence.
           </div>
         </div>
       </div>
@@ -112,18 +109,42 @@ export default function DocumentationSection() {
             })}
           </div>
 
-          {/* Right Column - Image */}
+          {/* Right Column - Image Placeholder */}
           <div className="w-full md:w-auto rounded-lg flex flex-col justify-center items-center gap-2 order-1 md:order-2 md:px-0 px-[00]">
             <div className="w-full md:w-[580px] h-[250px] md:h-[420px] bg-white shadow-[0px_0px_0px_0.9056603908538818px_rgba(0,0,0,0.08)] overflow-hidden rounded-lg flex flex-col justify-start items-start">
               <div
-                className={`w-full h-full transition-all duration-300 ${
+                className={`w-full h-full transition-all duration-300 flex items-center justify-center ${
                   activeCard === 0
-                    ? "bg-gradient-to-br from-blue-50 to-blue-100"
+                    ? "bg-[#37322F]"
                     : activeCard === 1
-                      ? "bg-gradient-to-br from-purple-50 to-purple-100"
-                      : "bg-gradient-to-br from-green-50 to-green-100"
+                      ? "bg-[#2A2520]"
+                      : "bg-[#1A1815]"
                 }`}
-              />
+              >
+                {activeCard === 0 && (
+                  <div className="flex gap-1 items-end h-16">
+                    {[1, 2, 3, 4, 5, 4, 3, 2, 1].map((v, i) => (
+                      <div key={i} className="w-2 bg-red-400 rounded-full animate-pulse" style={{ height: `${v * 8}px`, animationDelay: `${i * 0.1}s` }} />
+                    ))}
+                  </div>
+                )}
+                {activeCard === 1 && (
+                  <div className="flex gap-2">
+                    {[1, 2, 3].map((v) => (
+                      <div key={v} className="w-3 h-3 bg-white/80 rounded-full animate-bounce" style={{ animationDelay: `${v * 0.15}s` }} />
+                    ))}
+                  </div>
+                )}
+                {activeCard === 2 && (
+                  <div className="flex gap-4">
+                    {[1, 2, 3].map((v) => (
+                      <div key={v} className="w-12 h-16 rounded-md border border-white/20 bg-white/5 flex items-center justify-center">
+                        <div className="w-2 h-2 rounded-full bg-green-400 animate-ping" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

@@ -4,7 +4,7 @@ import type { ParsedResume, InterviewType, Difficulty, InterviewPlan, Message } 
 
 export function buildResumeParsePrompt(rawText: string): string {
   return `You are a resume parser. Extract structured data from the following resume text.
-Return ONLY valid JSON (no markdown, no explanation) matching this exact schema:
+Return ONLY a JSON object (no markdown, no explanation) matching this exact schema:
 
 {
   "name": "string",

@@ -12,11 +12,19 @@ export interface ProviderConfig {
   lastMinuteReset: number
 }
 
+export interface CallOptions {
+  /** Force JSON object responses (Groq json_object / Gemini responseMimeType). */
+  json?: boolean
+  maxTokens?: number
+  maxRetries?: number
+  temperature?: number
+}
+
 function makeGroqProvider(apiKey: string, index: number): ProviderConfig {
   return {
     id: `groq-${index}`,
     name: "groq",
-    model: "llama-3.3-70b-versatile",
+    model: "openai/gpt-oss-20b",
     apiKey,
     rpm: 30,
     cooldownUntil: 0,
@@ -29,7 +37,7 @@ function makeGeminiProvider(apiKey: string, index: number): ProviderConfig {
   return {
     id: `gemini-${index}`,
     name: "gemini",
-    model: "gemini-2.0-flash-lite",
+    model: "gemini-3.5-flash-lite",
     apiKey,
     rpm: 30,
     cooldownUntil: 0,
@@ -82,19 +90,32 @@ export class APIRouter {
     if (p) p.cooldownUntil = Date.now() + retryAfterMs
   }
 
-  private async callGroq(p: ProviderConfig, messages: ChatMessage[]): Promise<string> {
+  private async callGroq(
+    p: ProviderConfig,
+    messages: ChatMessage[],
+    options: CallOptions
+  ): Promise<string> {
+    const body: Record<string, unknown> = {
+      model: p.model,
+      messages,
+      temperature: options.temperature ?? (options.json ? 0.2 : 0.7),
+      max_tokens: options.maxTokens ?? (options.json ? 4096 : 2048),
+      // gpt-oss models spend tokens on reasoning by default — hide it for clean content
+      include_reasoning: false,
+      reasoning_effort: "low",
+    }
+
+    if (options.json) {
+      body.response_format = { type: "json_object" }
+    }
+
     const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${p.apiKey}`,
       },
-      body: JSON.stringify({
-        model: p.model,
-        messages,
-        temperature: 0.7,
-        max_tokens: 1024,
-      }),
+      body: JSON.stringify(body),
     })
 
     if (res.status === 429) {
@@ -108,10 +129,21 @@ export class APIRouter {
     }
 
     const data = await res.json()
-    return data.choices[0].message.content
+    const message = data.choices?.[0]?.message
+    const content = message?.content
+    if (typeof content === "string" && content.trim()) return content
+    // Fallback if content is empty but reasoning somehow still present
+    if (typeof message?.reasoning === "string" && message.reasoning.trim()) {
+      return message.reasoning
+    }
+    throw new Error("Empty AI response")
   }
 
-  private async callGemini(p: ProviderConfig, messages: ChatMessage[]): Promise<string> {
+  private async callGemini(
+    p: ProviderConfig,
+    messages: ChatMessage[],
+    options: CallOptions
+  ): Promise<string> {
     // Convert OpenAI format to Gemini format
     const contents = messages
       .filter((m) => m.role !== "system")
@@ -122,7 +154,14 @@ export class APIRouter {
 
     const systemMsg = messages.find((m) => m.role === "system")
 
-    const body: Record<string, unknown> = { contents }
+    const body: Record<string, unknown> = {
+      contents,
+      generationConfig: {
+        temperature: options.temperature ?? (options.json ? 0.2 : 0.7),
+        maxOutputTokens: options.maxTokens ?? (options.json ? 4096 : 2048),
+        ...(options.json ? { responseMimeType: "application/json" } : {}),
+      },
+    }
     if (systemMsg) {
       body.system_instruction = { parts: [{ text: systemMsg.content }] }
     }
@@ -144,10 +183,15 @@ export class APIRouter {
     }
 
     const data = await res.json()
-    return data.candidates[0].content.parts[0].text
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text
+    if (typeof text !== "string" || !text.trim()) {
+      throw new Error("Empty AI response")
+    }
+    return text
   }
 
-  async call(messages: ChatMessage[], maxRetries = 5): Promise<string> {
+  async call(messages: ChatMessage[], options: CallOptions = {}): Promise<string> {
+    const maxRetries = options.maxRetries ?? 5
     let lastError: Error | null = null
 
     for (let attempt = 0; attempt < maxRetries; attempt++) {
@@ -168,9 +212,9 @@ export class APIRouter {
       try {
         provider.requestsThisMinute++
         if (provider.name === "groq") {
-          return await this.callGroq(provider, messages)
+          return await this.callGroq(provider, messages, options)
         } else {
-          return await this.callGemini(provider, messages)
+          return await this.callGemini(provider, messages, options)
         }
       } catch (err) {
         lastError = err as Error

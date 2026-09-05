@@ -108,6 +108,16 @@ function getEnvGroqKeys(): string[] {
   return keys.length ? keys : []
 }
 
+function getEnvGeminiKeys(): string[] {
+  const keys = [
+    process.env.NEXT_PUBLIC_GEMINI_KEY_1,
+    process.env.NEXT_PUBLIC_GEMINI_KEY_2,
+    process.env.NEXT_PUBLIC_GEMINI_KEY_3,
+    process.env.NEXT_PUBLIC_GEMINI_KEY_4,
+  ].filter(Boolean) as string[]
+  return keys.length ? keys : []
+}
+
 interface SettingsState {
   groqKeys: string[]
   geminiKeys: string[]
@@ -123,7 +133,7 @@ export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
       groqKeys: getEnvGroqKeys(),
-      geminiKeys: [],
+      geminiKeys: getEnvGeminiKeys(),
       deepgramKey: process.env.NEXT_PUBLIC_DEEPGRAM_KEY ?? "",
       inputMode: "voice",
       setGroqKeys: (keys) => set({ groqKeys: keys }),
@@ -141,6 +151,9 @@ export const useSettingsStore = create<SettingsState>()(
         groqKeys: getEnvGroqKeys().length
           ? getEnvGroqKeys()
           : (persisted as Partial<SettingsState>)?.groqKeys ?? current.groqKeys,
+        geminiKeys: getEnvGeminiKeys().length
+          ? getEnvGeminiKeys()
+          : (persisted as Partial<SettingsState>)?.geminiKeys ?? current.geminiKeys,
         deepgramKey:
           process.env.NEXT_PUBLIC_DEEPGRAM_KEY
             ? process.env.NEXT_PUBLIC_DEEPGRAM_KEY

@@ -14,11 +14,19 @@ export async function extractTextFromFile(file: File): Promise<string> {
 }
 
 async function extractFromPDF(file: File): Promise<string> {
-  // Dynamically import pdfjs to avoid SSR issues
-  const pdfjsLib = await import("pdfjs-dist")
+  // Load pdf.js from CDN to bypass Next.js Webpack chunking issues with pdfjs-dist
+  if (!(window as any).pdfjsLib) {
+    await new Promise<void>((resolve, reject) => {
+      const script = document.createElement("script")
+      script.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"
+      script.onload = () => resolve()
+      script.onerror = () => reject(new Error("Failed to load PDF.js"))
+      document.head.appendChild(script)
+    })
+  }
   
-  // Set worker — use CDN for simplicity
-  pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`
+  const pdfjsLib = (window as any).pdfjsLib
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"
 
   const arrayBuffer = await file.arrayBuffer()
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise
@@ -28,7 +36,7 @@ async function extractFromPDF(file: File): Promise<string> {
     const page = await pdf.getPage(i)
     const content = await page.getTextContent()
     const pageText = content.items
-      .map((item) => ("str" in item ? item.str : ""))
+      .map((item: any) => ("str" in item ? item.str : ""))
       .join(" ")
     textParts.push(pageText)
   }

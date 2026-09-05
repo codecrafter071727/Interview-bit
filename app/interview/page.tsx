@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useSessionStore, useSettingsStore } from "../../lib/store"
 import { APIRouter } from "../../lib/api-router"
 import { buildAnswerEvaluationPrompt, buildEvaluationReportPrompt } from "../../lib/prompts"
+import { extractJson } from "../../lib/utils"
 import Avatar from "../../components/avatar"
 import type { AvatarState } from "../../components/avatar"
 import MicButton from "../../components/mic-button"
@@ -77,9 +78,11 @@ export default function InterviewPage() {
         session.interviewType
       )
 
-      const responseStr = await apiRouter.current.call([{ role: "user", content: prompt }])
-      const cleaned = responseStr.replace(/```json?\n?/g, "").replace(/```/g, "").trim()
-      const evaluation = JSON.parse(cleaned)
+      const responseStr = await apiRouter.current.call([{ role: "user", content: prompt }], { json: true })
+      const evaluation = extractJson<{
+        decision?: string
+        follow_up_question?: string
+      }>(responseStr)
 
       if (evaluation.decision === "follow_up" || evaluation.decision === "redirect") {
         if (evaluation.follow_up_question) {
@@ -131,9 +134,8 @@ export default function InterviewPage() {
         session.targetRole,
         session.difficulty
       )
-      const responseStr = await apiRouter.current.call([{ role: "user", content: prompt }])
-      const cleaned = responseStr.replace(/```json?\n?/g, "").replace(/```/g, "").trim()
-      const report = JSON.parse(cleaned)
+      const responseStr = await apiRouter.current.call([{ role: "user", content: prompt }], { json: true })
+      const report = extractJson(responseStr)
       session.setReport(report)
       session.setStatus("done")
       router.push(`/report/${session.sessionId}`)

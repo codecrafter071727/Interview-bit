@@ -8,6 +8,7 @@ import type { InterviewType, Difficulty } from "../../lib/store"
 import { extractTextFromFile } from "../../lib/resume-parser"
 import { APIRouter } from "../../lib/api-router"
 import { buildResumeParsePrompt, buildInterviewPlanPrompt } from "../../lib/prompts"
+import { extractJson } from "../../lib/utils"
 
 type Step = 1 | 2 | 3
 
@@ -74,13 +75,11 @@ export default function SetupPage() {
       setLoadingMessage("Extracting structured data with AI...")
       const router = new APIRouter(groqKeys, geminiKeys)
       const prompt = buildResumeParsePrompt(rawText)
-      const jsonStr = await router.call([{ role: "user", content: prompt }])
+      const jsonStr = await router.call([{ role: "user", content: prompt }], { json: true })
 
       let parsed
       try {
-        // Strip markdown code fences if present
-        const cleaned = jsonStr.replace(/```json?\n?/g, "").replace(/```/g, "").trim()
-        parsed = JSON.parse(cleaned)
+        parsed = extractJson(jsonStr)
       } catch {
         throw new Error("AI returned invalid JSON. Please try again.")
       }
@@ -127,9 +126,8 @@ export default function SetupPage() {
         session.interviewType,
         session.difficulty
       )
-      const jsonStr = await apiRouter.call([{ role: "user", content: prompt }])
-      const cleaned = jsonStr.replace(/```json?\n?/g, "").replace(/```/g, "").trim()
-      const plan = JSON.parse(cleaned)
+      const jsonStr = await apiRouter.call([{ role: "user", content: prompt }], { json: true })
+      const plan = extractJson(jsonStr)
 
       session.setInterviewPlan(plan)
       session.setSessionId(crypto.randomUUID())
