@@ -60,20 +60,23 @@ model VerificationToken {
 // ── App models ───────────────────────────────────────────────────────────────
 
 model Interview {
-  id             String   @id @default(cuid())
-  userId         String
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  targetRole     String
-  targetCompany  String?
-  interviewType  String
-  difficulty     String
-  status         String   @default("setup")
-  resumeJson     Json?
-  planJson       Json?
-  messagesJson   Json?
-  reportJson     Json?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                   String   @id @default(cuid())
+  userId               String
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetRole           String
+  targetCompany        String?
+  interviewType        String
+  difficulty           String
+  status               String   @default("done")
+  overallScore         Int?
+  hiringRecommendation String?
+  resumeJson           Json?
+  planJson             Json?
+  messagesJson         Json?
+  reportJson           Json?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   @@index([userId])
+  @@index([userId, createdAt])
 }

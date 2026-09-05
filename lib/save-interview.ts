@@ -1,0 +1,31 @@
+import type {
+  EvaluationReport,
+  InterviewPlan,
+  Message,
+  ParsedResume,
+} from "./store"
+
+/** Persist a finished interview for signed-in users. Fire-and-forget safe; returns DB id or null. */
+export async function saveCompletedInterview(payload: {
+  targetRole: string
+  targetCompany: string
+  interviewType: string
+  difficulty: string
+  resume: ParsedResume | null
+  plan: InterviewPlan | null
+  messages: Message[]
+  report: EvaluationReport | null
+}): Promise<string | null> {
+  try {
+    const res = await fetch("/api/interviews", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+    if (!res.ok) return null
+    const data = (await res.json()) as { id?: string }
+    return data.id ?? null
+  } catch {
+    return null
+  }
+}

@@ -7,6 +7,7 @@ import { useSessionStore, useSettingsStore } from "../../lib/store"
 import { APIRouter } from "../../lib/api-router"
 import { buildAnswerEvaluationPrompt, buildEvaluationReportPrompt } from "../../lib/prompts"
 import { extractJson } from "../../lib/utils"
+import { saveCompletedInterview } from "../../lib/save-interview"
 import Avatar from "../../components/avatar"
 import type { AvatarState } from "../../components/avatar"
 import MicButton from "../../components/mic-button"
@@ -76,23 +77,47 @@ export default function InterviewPage() {
     session.setStatus("evaluating")
     setAvatarState("thinking")
 
+    const state = useSessionStore.getState()
+    let report = null as ReturnType<typeof extractJson> | null
+    let reportId = state.sessionId || crypto.randomUUID()
+
     try {
       const prompt = buildEvaluationReportPrompt(
         plan,
-        useSessionStore.getState().messages,
+        state.messages,
         session.targetRole,
         session.difficulty
       )
       const responseStr = await apiRouter.current.call([{ role: "user", content: prompt }], { json: true })
-      const report = extractJson(responseStr)
-      session.setReport(report)
+      report = extractJson(responseStr)
+      session.setReport(report as never)
       session.setStatus("done")
-      router.push(`/report/${session.sessionId}`)
     } catch (err) {
       console.error("Report generation failed:", err)
       session.setStatus("done")
-      router.push(`/report/${session.sessionId}`)
     }
+
+    // Persist after the live interview ends — no mid-session DB latency
+    try {
+      const savedId = await saveCompletedInterview({
+        targetRole: state.targetRole,
+        targetCompany: state.targetCompany,
+        interviewType: state.interviewType,
+        difficulty: state.difficulty,
+        resume: state.resumeData,
+        plan: state.interviewPlan,
+        messages: state.messages,
+        report: (report as never) ?? state.report,
+      })
+      if (savedId) {
+        reportId = savedId
+        session.setSessionId(savedId)
+      }
+    } catch (err) {
+      console.error("Failed to save interview:", err)
+    }
+
+    router.push(`/report/${reportId}`)
   }, [plan, session, router, isFinished])
 
   const advanceToNext = useCallback(async () => {

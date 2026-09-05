@@ -249,6 +249,12 @@ export default function SetupPage() {
             </span>
             <AuthButton />
             <Link
+              href="/profile"
+              className="text-[rgba(49,45,43,0.70)] text-sm font-medium font-sans hover:text-[#37322F] transition-colors"
+            >
+              Profile
+            </Link>
+            <Link
               href="/settings"
               className="text-[rgba(49,45,43,0.70)] text-sm font-medium font-sans hover:text-[#37322F] transition-colors"
             >
