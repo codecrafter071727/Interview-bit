@@ -1,0 +1,230 @@
+import { create } from "zustand"
+import { persist } from "zustand/middleware"
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+export interface ParsedResume {
+  name: string
+  email?: string
+  skills: string[]
+  experience: Array<{
+    company: string
+    role: string
+    duration: string
+    description: string
+  }>
+  projects: Array<{
+    name: string
+    description: string
+    tech: string[]
+  }>
+  education: Array<{
+    institution: string
+    degree: string
+    year: string
+  }>
+  rawText: string
+}
+
+export interface FollowUpTriggers {
+  vague_answer?: string
+  good_answer?: string
+  technical_claim?: string
+}
+
+export interface InterviewRound {
+  type: "behavioral" | "technical" | "hr" | "system_design"
+  topic: string
+  primary_question: string
+  follow_up_triggers: FollowUpTriggers
+}
+
+export interface EvaluationRubric {
+  communication: string
+  technical_depth: string
+  problem_solving: string
+}
+
+export interface InterviewPlan {
+  opening: string
+  rounds: InterviewRound[]
+  closing: string
+  evaluation_rubric: EvaluationRubric
+}
+
+export interface Message {
+  id: string
+  role: "interviewer" | "candidate"
+  content: string
+  questionIndex?: number
+  timestamp: number
+}
+
+export interface PerQuestionFeedback {
+  question: string
+  answer_summary: string
+  score: number
+  feedback: string
+  what_a_great_answer_looks_like: string
+}
+
+export interface EvaluationReport {
+  overall_score: number
+  summary: string
+  strengths: string[]
+  improvement_areas: string[]
+  per_question_feedback: PerQuestionFeedback[]
+  hiring_recommendation: "Strong Hire" | "Hire" | "No Hire"
+  suggested_next_steps: string[]
+}
+
+export type InterviewStatus =
+  | "idle"
+  | "setup"
+  | "parsing"
+  | "planning"
+  | "ready"
+  | "interview"
+  | "evaluating"
+  | "done"
+
+export type InputMode = "voice" | "text"
+
+export type InterviewType = "Technical" | "Behavioral" | "HR" | "Mixed"
+export type Difficulty = "Internship" | "Mid" | "Senior" | "Staff"
+
+// ─── Settings Store (persisted to localStorage) ───────────────────────────────
+
+// Read all NEXT_PUBLIC_ env vars for keys (available at runtime in browser)
+function getEnvGroqKeys(): string[] {
+  const keys = [
+    process.env.NEXT_PUBLIC_GROQ_KEY_1,
+    process.env.NEXT_PUBLIC_GROQ_KEY_2,
+    process.env.NEXT_PUBLIC_GROQ_KEY_3,
+    process.env.NEXT_PUBLIC_GROQ_KEY_4,
+    process.env.NEXT_PUBLIC_GROQ_KEY_5,
+    process.env.NEXT_PUBLIC_GROQ_KEY_6,
+  ].filter(Boolean) as string[]
+  return keys.length ? keys : []
+}
+
+interface SettingsState {
+  groqKeys: string[]
+  geminiKeys: string[]
+  deepgramKey: string
+  inputMode: InputMode
+  setGroqKeys: (keys: string[]) => void
+  setGeminiKeys: (keys: string[]) => void
+  setDeepgramKey: (key: string) => void
+  setInputMode: (mode: InputMode) => void
+}
+
+export const useSettingsStore = create<SettingsState>()(
+  persist(
+    (set) => ({
+      groqKeys: getEnvGroqKeys(),
+      geminiKeys: [],
+      deepgramKey: process.env.NEXT_PUBLIC_DEEPGRAM_KEY ?? "",
+      inputMode: "voice",
+      setGroqKeys: (keys) => set({ groqKeys: keys }),
+      setGeminiKeys: (keys) => set({ geminiKeys: keys }),
+      setDeepgramKey: (key) => set({ deepgramKey: key }),
+      setInputMode: (mode) => set({ inputMode: mode }),
+    }),
+    { 
+      name: "interviewai-settings",
+      // Env vars always win over cached localStorage values
+      merge: (persisted, current) => ({
+        ...current,
+        ...(persisted as Partial<SettingsState>),
+        // Always override keys from env if env has them
+        groqKeys: getEnvGroqKeys().length
+          ? getEnvGroqKeys()
+          : (persisted as Partial<SettingsState>)?.groqKeys ?? current.groqKeys,
+        deepgramKey:
+          process.env.NEXT_PUBLIC_DEEPGRAM_KEY
+            ? process.env.NEXT_PUBLIC_DEEPGRAM_KEY
+            : (persisted as Partial<SettingsState>)?.deepgramKey ?? current.deepgramKey,
+      }),
+    }
+  )
+)
+
+// ─── Session Store (NOT persisted — reset each session) ───────────────────────
+
+interface SessionState {
+  sessionId: string | null
+  status: InterviewStatus
+  resumeData: ParsedResume | null
+  targetRole: string
+  targetCompany: string
+  interviewType: InterviewType
+  difficulty: Difficulty
+  interviewPlan: InterviewPlan | null
+  messages: Message[]
+  currentRoundIndex: number
+  isFollowUp: boolean
+  report: EvaluationReport | null
+
+  // Actions
+  setSessionId: (id: string) => void
+  setStatus: (status: InterviewStatus) => void
+  setResumeData: (data: ParsedResume) => void
+  setTargetRole: (role: string) => void
+  setTargetCompany: (company: string) => void
+  setInterviewType: (type: InterviewType) => void
+  setDifficulty: (level: Difficulty) => void
+  setInterviewPlan: (plan: InterviewPlan) => void
+  addMessage: (message: Omit<Message, "id" | "timestamp">) => void
+  advanceRound: () => void
+  setIsFollowUp: (v: boolean) => void
+  setReport: (report: EvaluationReport) => void
+  resetSession: () => void
+}
+
+const sessionDefaults = {
+  sessionId: null,
+  status: "idle" as InterviewStatus,
+  resumeData: null,
+  targetRole: "",
+  targetCompany: "",
+  interviewType: "Mixed" as InterviewType,
+  difficulty: "Mid" as Difficulty,
+  interviewPlan: null,
+  messages: [],
+  currentRoundIndex: 0,
+  isFollowUp: false,
+  report: null,
+}
+
+export const useSessionStore = create<SessionState>()((set) => ({
+  ...sessionDefaults,
+
+  setSessionId: (id) => set({ sessionId: id }),
+  setStatus: (status) => set({ status }),
+  setResumeData: (data) => set({ resumeData: data }),
+  setTargetRole: (role) => set({ targetRole: role }),
+  setTargetCompany: (company) => set({ targetCompany: company }),
+  setInterviewType: (type) => set({ interviewType: type }),
+  setDifficulty: (level) => set({ difficulty: level }),
+  setInterviewPlan: (plan) => set({ interviewPlan: plan }),
+  addMessage: (msg) =>
+    set((state) => ({
+      messages: [
+        ...state.messages,
+        {
+          ...msg,
+          id: `${Date.now()}-${Math.random()}`,
+          timestamp: Date.now(),
+        },
+      ],
+    })),
+  advanceRound: () =>
+    set((state) => ({
+      currentRoundIndex: state.currentRoundIndex + 1,
+      isFollowUp: false,
+    })),
+  setIsFollowUp: (v) => set({ isFollowUp: v }),
+  setReport: (report) => set({ report }),
+  resetSession: () => set({ ...sessionDefaults }),
+}))
