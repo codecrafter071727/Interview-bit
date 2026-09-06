@@ -139,7 +139,7 @@ function UserMenu() {
   if (!session?.user) {
     return (
       <Link
-        href="/login"
+        href="/login?callbackUrl=%2Fsetup"
         className="inline-flex h-9 items-center px-3.5 rounded-full border border-white/15 text-[13px] font-medium text-white/70 hover:text-white hover:border-white/30 transition-colors"
       >
         Sign in

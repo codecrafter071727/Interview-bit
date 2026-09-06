@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import AuthGateLink from "./auth-gate-link"
 
 export default function CTASection() {
   return (
@@ -26,19 +26,19 @@ export default function CTASection() {
             <div className="self-stretch text-center text-[#605A57] text-base leading-7 font-sans font-medium">
               Practice with an AI that actually challenges you.
               <br />
-              Free to start — your own API keys, your own pace.
+              Free to start. Your own API keys, your own pace.
             </div>
           </div>
           <div className="w-full max-w-[497px] flex flex-col justify-center items-center gap-12">
             <div className="flex justify-start items-center gap-4">
-              <Link href="/setup">
+              <AuthGateLink href="/setup">
                 <div className="h-10 px-12 py-[6px] relative bg-[#37322F] shadow-[0px_0px_0px_2.5px_rgba(255,255,255,0.08)_inset] overflow-hidden rounded-full flex justify-center items-center cursor-pointer hover:bg-[#2A2520] transition-colors">
                   <div className="w-44 h-[41px] absolute left-0 top-0 bg-gradient-to-b from-[rgba(255,255,255,0)] to-[rgba(0,0,0,0.10)] mix-blend-multiply" />
                   <div className="flex flex-col justify-center text-white text-[13px] font-medium leading-5 font-sans">
                     Start your free session
                   </div>
                 </div>
-              </Link>
+              </AuthGateLink>
             </div>
           </div>
         </div>

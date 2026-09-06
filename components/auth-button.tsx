@@ -70,23 +70,19 @@ export default function AuthButton({
 
   return (
     <Link
-      href="/login"
-      className={`text-sm font-medium transition-colors ${
-        dark
-          ? "text-white/55 hover:text-white"
-          : "text-[rgba(49,45,43,0.70)] hover:text-[#37322F]"
-      } ${className}`}
+      href="/login?callbackUrl=%2Fsetup"
+      className={`inline-flex h-9 items-center rounded-full border border-white/15 bg-white/[0.04] px-3.5 text-[13px] font-medium text-white/80 hover:bg-white/[0.08] hover:text-white transition-colors ${className}`}
     >
       Sign in
     </Link>
   )
 }
 
-export function GoogleSignInButton() {
+export function GoogleSignInButton({ callbackUrl = "/setup" }: { callbackUrl?: string }) {
   return (
     <button
       type="button"
-      onClick={() => signIn("google", { callbackUrl: "/setup" })}
+      onClick={() => signIn("google", { callbackUrl })}
       className="w-full h-12 flex items-center justify-center gap-3 bg-white border border-white/20 rounded-2xl text-[#0C0B0A] text-sm font-semibold hover:bg-white/90 transition-colors"
     >
       <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
+import AuthGateLink from "../components/auth-gate-link"
 
 const CHECK = (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -633,7 +634,10 @@ export default function HomePage() {
 
           {/* Right side */}
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Link href="/setup" className="lp-nav-cta">Start for Free</Link>
+            <Link href="/login?callbackUrl=%2Fsetup" className="lp-nav-a" style={{ marginRight: 4 }}>
+              Sign in
+            </Link>
+            <AuthGateLink href="/setup" className="lp-nav-cta">Start for Free</AuthGateLink>
             <button
               className="lp-burger"
               onClick={() => setMenuOpen((o) => !o)}
@@ -654,9 +658,9 @@ export default function HomePage() {
           <Link href="#pricing"      className="lp-nav-a" onClick={() => setMenuOpen(false)}>Pricing</Link>
           <Link href="#faqs"         className="lp-nav-a" onClick={() => setMenuOpen(false)}>FAQ</Link>
           <Link href="/leaderboard"  className="lp-nav-a" onClick={() => setMenuOpen(false)}>Leaderboard</Link>
-          <Link href="/setup" className="lp-nav-cta" style={{ width: 240, height: 52, fontSize: 16, borderRadius: 12 }} onClick={() => setMenuOpen(false)}>
+          <AuthGateLink href="/setup" className="lp-nav-cta" style={{ width: 240, height: 52, fontSize: 16, borderRadius: 12 }} onClick={() => setMenuOpen(false)}>
             Start for Free
-          </Link>
+          </AuthGateLink>
         </div>
       </header>
 
@@ -699,9 +703,9 @@ export default function HomePage() {
           </p>
 
           <div className="lp-hero-actions">
-            <Link href="/setup" className="lp-btn-hero-solid appear appear--scale" style={d(0.92)}>
+            <AuthGateLink href="/setup" className="lp-btn-hero-solid appear appear--scale" style={d(0.92)}>
               Start Interview
-            </Link>
+            </AuthGateLink>
             <Link href="#how-it-works" className="lp-btn-hero-ghost appear appear--soft" style={d(1.06)}>
               See how it works
             </Link>
@@ -813,7 +817,7 @@ export default function HomePage() {
                   <div key={f} className="lp-plan-feat">{CHECK} {f}</div>
                 ))}
               </div>
-              <Link href="/setup" className="lp-plan-btn">Start for free →</Link>
+              <AuthGateLink href="/setup" className="lp-plan-btn">Start for free →</AuthGateLink>
             </div>
 
             {/* Pro */}
@@ -827,7 +831,7 @@ export default function HomePage() {
                   <div key={f} className="lp-plan-feat">{CHECK} {f}</div>
                 ))}
               </div>
-              <Link href="/setup" className="lp-plan-btn lp-plan-btn-cta">Join waitlist →</Link>
+              <AuthGateLink href="/setup" className="lp-plan-btn lp-plan-btn-cta">Join waitlist →</AuthGateLink>
             </div>
           </div>
         </div>
@@ -863,7 +867,7 @@ export default function HomePage() {
           <h2 className="lp-cta-glow">Your next offer starts here.</h2>
           <p className="lp-cta-sub">Join thousands of candidates who practice smarter and walk into interviews with confidence.</p>
           <div className="lp-cta-actions">
-            <Link href="/setup" className="lp-btn-hero-solid">Start Interview — it&apos;s free</Link>
+            <AuthGateLink href="/setup" className="lp-btn-hero-solid">Start Interview, it&apos;s free</AuthGateLink>
             <Link href="/leaderboard" className="lp-btn-hero-ghost">View leaderboard</Link>
           </div>
         </div>

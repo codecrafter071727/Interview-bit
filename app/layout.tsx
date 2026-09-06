@@ -20,9 +20,13 @@ const instrumentSerif = Instrument_Serif({
 })
 
 export const metadata: Metadata = {
-  title: "InterviewAI — Practice with AI Interviewers Built on Your Resume",
+  title: "InterviewAI | Practice with AI Interviewers Built on Your Resume",
   description:
     "Adaptive AI interviewers that learn from your resume, ask dynamic follow-up questions, and give brutally honest feedback. Ace your next interview.",
+  icons: {
+    icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
+    apple: [{ url: "/apple-touch-icon.png" }],
+  },
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

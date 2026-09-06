@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import AuthGateLink from "./auth-gate-link"
 import { usePathname } from "next/navigation"
 
 const navLinks = [
@@ -40,14 +41,14 @@ export default function Nav() {
         </div>
 
         <div className="h-6 sm:h-7 md:h-8 flex justify-start items-start gap-2 sm:gap-3">
-          <Link
+          <AuthGateLink
             href="/setup"
             className="px-2 sm:px-3 md:px-[14px] py-1 sm:py-[6px] bg-[#37322F] shadow-[0px_1px_2px_rgba(55,50,47,0.12)] overflow-hidden rounded-full flex justify-center items-center hover:bg-[#2A2520] transition-colors"
           >
             <div className="flex flex-col justify-center text-white text-xs md:text-[13px] font-medium leading-5 font-sans">
               Start Interview
             </div>
-          </Link>
+          </AuthGateLink>
         </div>
       </div>
     </div>

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import AuthGateLink from "./auth-gate-link"
 
 export default function PricingSection() {
   const [billingPeriod, setBillingPeriod] = useState<"monthly" | "annually">("annually")
@@ -146,11 +146,11 @@ function PricingCard({
         ))}
       </div>
 
-      <Link href={ctaHref} className="mt-auto">
+      <AuthGateLink href={ctaHref} className="mt-auto">
         <div className={`w-full h-10 rounded-full flex items-center justify-center cursor-pointer transition-all ${highlight ? "bg-white text-[#37322F] hover:bg-white/90" : "bg-[#37322F] text-white hover:bg-[#2A2520]"}`}>
           <span className="text-sm font-medium font-sans">{cta}</span>
         </div>
-      </Link>
+      </AuthGateLink>
     </div>
   )
 }
