@@ -12,8 +12,15 @@ import Avatar from "../../components/avatar"
 import type { AvatarState } from "../../components/avatar"
 import MicButton from "../../components/mic-button"
 import { useVoice } from "../../hooks/use-voice"
+import { useRoomAmbience } from "../../hooks/use-room-ambience"
 
 const MAX_FOLLOW_UPS = 2
+
+function formatTimer(seconds: number) {
+  const m = Math.floor(seconds / 60)
+  const s = seconds % 60
+  return `${m}:${s.toString().padStart(2, "0")}`
+}
 
 export default function InterviewPage() {
   const router = useRouter()
@@ -25,8 +32,11 @@ export default function InterviewPage() {
   const [textInput, setTextInput] = useState("")
   const [isAIThinking, setIsAIThinking] = useState(false)
   const [isFinished, setIsFinished] = useState(false)
+  const [elapsed, setElapsed] = useState(0)
+  const [transcriptOpen, setTranscriptOpen] = useState(true)
   const chatEndRef = useRef<HTMLDivElement>(null)
-  const busyRef = useRef(false) // prevent double-submit / double-advance races
+  const busyRef = useRef(false)
+  const startedAtRef = useRef<number | null>(null)
 
   const plan = session.interviewPlan
   const phase = session.phase
@@ -35,6 +45,8 @@ export default function InterviewPage() {
   const currentRound = phase === "rounds" ? plan?.rounds?.[session.currentRoundIndex] : undefined
   const totalRounds = plan?.rounds?.length ?? 0
 
+  useRoomAmbience(Boolean(plan) && !isFinished && phase !== "done", 0.04)
+
   useEffect(() => {
     if (!plan) router.push("/setup")
   }, [plan, router])
@@ -42,6 +54,17 @@ export default function InterviewPage() {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [session.messages])
+
+  // Session timer
+  useEffect(() => {
+    if (!plan || isFinished) return
+    if (!startedAtRef.current) startedAtRef.current = Date.now()
+    const id = setInterval(() => {
+      if (!startedAtRef.current) return
+      setElapsed(Math.floor((Date.now() - startedAtRef.current) / 1000))
+    }, 1000)
+    return () => clearInterval(id)
+  }, [plan, isFinished])
 
   const apiRouter = useRef(new APIRouter(groqKeys, geminiKeys))
   const handleMicStopRef = useRef<() => Promise<void>>(async () => {})
@@ -321,132 +344,151 @@ export default function InterviewPage() {
 
   const progressLabel =
     isFinished || phase === "done"
-      ? "Finishing up..."
+      ? "Wrapping up"
       : inOpening
         ? "Warm-up"
         : inClosing
           ? "Closing"
-          : `Round ${session.currentRoundIndex + 1} of ${totalRounds}`
+          : `Round ${session.currentRoundIndex + 1} / ${totalRounds}`
+
+  const topicLabel = inOpening
+    ? "Introduction"
+    : inClosing
+      ? "Wrap-up"
+      : currentRound
+        ? `${currentRound.type.replace("_", " ")} · ${currentRound.topic}`
+        : "Interview"
+
+  const recentMessages = session.messages.slice(-8)
 
   return (
-    <div className="w-full h-screen bg-[#F7F5F3] flex flex-col overflow-hidden">
-      <div className="flex-shrink-0 h-14 border-b border-[rgba(55,50,47,0.12)] bg-white/80 backdrop-blur-sm flex items-center justify-between px-6">
-        <Link href="/" className="text-[#37322F] text-base font-medium font-sans">InterviewAI</Link>
+    <div className="relative w-full h-screen overflow-hidden bg-[#12100E] text-white">
+      {/* Room atmosphere */}
+      <div
+        className="pointer-events-none absolute inset-0 opacity-80"
+        style={{
+          background:
+            "radial-gradient(ellipse 90% 70% at 50% 35%, rgba(55,50,47,0.35), transparent 60%), radial-gradient(ellipse 50% 40% at 80% 90%, rgba(30,80,60,0.08), transparent)",
+        }}
+      />
 
-        <div className="flex items-center gap-4">
-          <div className="hidden sm:flex items-center gap-2">
+      {/* ── Top pressure bar ── */}
+      <header className="absolute top-0 inset-x-0 z-30 flex items-center justify-between px-5 py-4">
+        <Link href="/" className="text-white/70 text-sm font-medium hover:text-white transition-colors">
+          InterviewAI
+        </Link>
+
+        <div className="flex items-center gap-3">
+          <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 backdrop-blur-md">
             {plan.rounds.map((_, i) => (
               <div
                 key={i}
-                className={`w-2 h-2 rounded-full transition-all ${
-                  inOpening || inClosing || phase === "done"
-                    ? i < session.currentRoundIndex || phase === "closing" || phase === "done"
-                      ? "bg-[#37322F]"
-                      : "bg-[rgba(55,50,47,0.2)]"
-                    : i < session.currentRoundIndex
-                      ? "bg-[#37322F]"
+                className={`h-1.5 rounded-full transition-all ${
+                  inOpening
+                    ? "w-1.5 bg-white/20"
+                    : i < session.currentRoundIndex || phase === "closing" || phase === "done"
+                      ? "w-4 bg-white/80"
                       : i === session.currentRoundIndex
-                        ? "bg-[#37322F] scale-125"
-                        : "bg-[rgba(55,50,47,0.2)]"
+                        ? "w-6 bg-emerald-400"
+                        : "w-1.5 bg-white/20"
                 }`}
               />
             ))}
           </div>
-          <div className="text-[#605A57] text-xs font-medium">{progressLabel}</div>
+          <div className="px-3 py-1.5 rounded-full bg-white/5 border border-white/10 backdrop-blur-md text-xs text-white/70 tabular-nums">
+            {progressLabel}
+          </div>
+          <div className="px-3 py-1.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-md text-sm font-medium tabular-nums tracking-wide">
+            {formatTimer(elapsed)}
+          </div>
+        </div>
 
-          <button
-            onClick={() => setInputMode(inputMode === "voice" ? "text" : "voice")}
-            className="px-3 py-1 border border-[rgba(55,50,47,0.2)] rounded-full text-[#605A57] text-xs font-medium hover:border-[#37322F] transition-colors"
-          >
-            {inputMode === "voice" ? "🎙️ Voice" : "⌨️ Text"}
-          </button>
+        <button
+          onClick={() => setInputMode(inputMode === "voice" ? "text" : "voice")}
+          className="px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs text-white/70 hover:text-white hover:border-white/25 transition-colors"
+        >
+          {inputMode === "voice" ? "Voice" : "Text"}
+        </button>
+      </header>
+
+      {/* ── Dominant avatar stage ── */}
+      <div className="absolute inset-0 flex items-center justify-center pt-14 pb-[220px] sm:pb-[200px] px-3 sm:px-6">
+        <div className="relative w-full h-full max-w-5xl">
+          <Avatar
+            state={avatarState}
+            audioLevel={voice.voiceState === "listening" ? voice.audioLevel : 0}
+            className="w-full h-full rounded-[1.25rem] shadow-[0_30px_120px_rgba(0,0,0,0.55)]"
+          />
+          <div className="absolute top-4 left-4 z-10 px-3 py-1.5 rounded-full bg-black/40 border border-white/10 backdrop-blur-md text-[11px] uppercase tracking-[0.14em] text-white/70 capitalize">
+            {topicLabel}
+          </div>
         </div>
       </div>
 
-      <div className="flex-1 flex min-h-0">
-        <div className="w-[42%] flex-shrink-0 bg-[#1A1815] flex flex-col items-center justify-center gap-4 p-6">
-          <Avatar state={avatarState} className="w-full max-w-[320px] aspect-[3/4]" />
-          <div className="text-white/40 text-xs text-center">
-            {inOpening ? (
-              <span>Introduction</span>
-            ) : inClosing ? (
-              <span>Wrap-up</span>
-            ) : currentRound ? (
-              <span className="capitalize">{currentRound.type} · {currentRound.topic}</span>
-            ) : (
-              <span>Interview in progress</span>
-            )}
-          </div>
-        </div>
-
-        <div className="flex-1 flex flex-col min-h-0">
-          <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-4">
-            {session.messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`flex ${msg.role === "candidate" ? "justify-end" : "justify-start"}`}
-              >
+      {/* ── Thin transcript strip ── */}
+      <aside
+        className={`absolute top-16 right-3 bottom-[210px] z-20 w-[min(300px,34vw)] hidden md:flex flex-col transition-opacity ${
+          transcriptOpen ? "opacity-100" : "opacity-40 hover:opacity-100"
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => setTranscriptOpen((v) => !v)}
+          className="self-end mb-2 text-[10px] uppercase tracking-wider text-white/40 hover:text-white/70"
+        >
+          {transcriptOpen ? "Hide strip" : "Show strip"}
+        </button>
+        {transcriptOpen && (
+          <div className="flex-1 min-h-0 rounded-2xl border border-white/10 bg-black/35 backdrop-blur-xl overflow-hidden flex flex-col">
+            <div className="px-3 py-2 border-b border-white/10 text-[10px] uppercase tracking-[0.16em] text-white/40">
+              Transcript
+            </div>
+            <div className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-2.5">
+              {recentMessages.length === 0 && (
+                <p className="text-white/30 text-xs">Waiting for the first question…</p>
+              )}
+              {recentMessages.map((msg) => (
                 <div
-                  className={`max-w-[85%] px-4 py-3 rounded-2xl text-sm font-sans leading-relaxed ${
-                    msg.role === "interviewer"
-                      ? "bg-[#37322F] text-white rounded-tl-sm"
-                      : "bg-white border border-[rgba(55,50,47,0.12)] text-[#37322F] rounded-tr-sm"
+                  key={msg.id}
+                  className={`text-[11px] leading-relaxed ${
+                    msg.role === "interviewer" ? "text-white/75" : "text-emerald-200/80"
                   }`}
                 >
-                  {msg.content}
+                  <span className="opacity-40 mr-1">
+                    {msg.role === "interviewer" ? "I" : "You"}
+                  </span>
+                  {msg.content.length > 160 ? `${msg.content.slice(0, 160)}…` : msg.content}
                 </div>
-              </div>
-            ))}
-
-            {isAIThinking && (
-              <div className="flex justify-start">
-                <div className="px-4 py-3 bg-[#37322F]/10 rounded-2xl rounded-tl-sm flex items-center gap-2">
-                  <div className="flex gap-1">
-                    {[0, 1, 2].map((i) => (
-                      <div
-                        key={i}
-                        className="w-2 h-2 rounded-full bg-[#37322F]/60 animate-bounce"
-                        style={{ animationDelay: `${i * 0.15}s` }}
-                      />
-                    ))}
-                  </div>
-                  <span className="text-[#605A57] text-xs">AI is thinking...</span>
-                </div>
-              </div>
-            )}
-
-            {isFinished && (
-              <div className="flex justify-center">
-                <div className="px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-700 text-sm text-center">
-                  <div className="font-medium mb-1">Interview complete!</div>
-                  <div className="text-xs">Generating your evaluation report...</div>
-                </div>
-              </div>
-            )}
-
-            <div ref={chatEndRef} />
-          </div>
-
-          {!isFinished && phase !== "done" && (
-            <div className="flex-shrink-0 border-t border-[rgba(55,50,47,0.12)] bg-white p-4 flex flex-col gap-3">
-              {inputMode === "voice" && (
-                <div className="flex flex-col items-center gap-3">
-                  <MicButton
-                    isListening={voice.voiceState === "listening"}
-                    audioLevel={voice.audioLevel}
-                    transcript={voice.transcript}
-                    interimTranscript={voice.interimTranscript}
-                    isProcessing={voice.voiceState === "processing"}
-                    silenceCountdown={voice.silenceCountdown}
-                    onStart={() => isInteractable && beginListening()}
-                    onStop={handleMicStop}
-                    disabled={!isInteractable && voice.voiceState !== "listening"}
-                    autoMode
-                  />
-                </div>
+              ))}
+              {isAIThinking && (
+                <div className="text-[11px] text-amber-200/70">Interviewer is thinking…</div>
               )}
+              <div ref={chatEndRef} />
+            </div>
+          </div>
+        )}
+      </aside>
 
-              {inputMode === "text" && (
+      {/* ── Bottom control dock ── */}
+      <div className="absolute bottom-0 inset-x-0 z-30 px-4 pb-4 pt-8 bg-gradient-to-t from-black/80 via-black/40 to-transparent">
+        <div className="mx-auto w-full max-w-xl flex flex-col gap-3">
+          {!isFinished && phase !== "done" ? (
+            <>
+              {inputMode === "voice" ? (
+                <MicButton
+                  isListening={voice.voiceState === "listening"}
+                  audioLevel={voice.audioLevel}
+                  transcript={voice.transcript}
+                  interimTranscript={voice.interimTranscript}
+                  isProcessing={voice.voiceState === "processing"}
+                  silenceCountdown={voice.silenceCountdown}
+                  onStart={() => isInteractable && beginListening()}
+                  onStop={handleMicStop}
+                  disabled={!isInteractable && voice.voiceState !== "listening"}
+                  autoMode
+                  variant="dark"
+                />
+              ) : (
                 <div className="flex gap-2">
                   <textarea
                     value={textInput}
@@ -457,15 +499,15 @@ export default function InterviewPage() {
                         handleSubmitAnswer(textInput)
                       }
                     }}
-                    placeholder="Type your answer... (Enter to submit)"
-                    rows={3}
+                    placeholder="Type your answer… (Enter to send)"
+                    rows={2}
                     disabled={!isInteractable}
-                    className="flex-1 px-4 py-3 rounded-xl border border-[rgba(55,50,47,0.15)] bg-[#F7F5F3] text-[#37322F] text-sm font-sans placeholder-[#C5BDB9] focus:outline-none focus:border-[#37322F] resize-none disabled:opacity-50"
+                    className="flex-1 px-4 py-3 rounded-2xl border border-white/15 bg-white/10 text-white text-sm placeholder-white/30 focus:outline-none focus:border-white/40 resize-none disabled:opacity-50 backdrop-blur-md"
                   />
                   <button
                     onClick={() => handleSubmitAnswer(textInput)}
                     disabled={!isInteractable || !textInput.trim()}
-                    className="px-4 py-2 bg-[#37322F] rounded-xl text-white text-sm font-medium self-end disabled:opacity-40 hover:bg-[#2A2520] transition-colors"
+                    className="px-4 py-2 bg-white text-[#1A1815] rounded-2xl text-sm font-semibold self-end disabled:opacity-40"
                   >
                     Send
                   </button>
@@ -476,7 +518,7 @@ export default function InterviewPage() {
                 <button
                   onClick={handleSkip}
                   disabled={!isInteractable}
-                  className="px-4 py-1.5 border border-[rgba(55,50,47,0.2)] rounded-full text-[#605A57] text-xs font-medium hover:border-[#37322F] transition-colors disabled:opacity-40"
+                  className="px-4 py-1.5 border border-white/15 rounded-full text-white/55 text-xs font-medium hover:border-white/35 hover:text-white transition-colors disabled:opacity-30"
                 >
                   {inClosing ? "Finish →" : "Skip →"}
                 </button>
@@ -484,12 +526,17 @@ export default function InterviewPage() {
                   <button
                     onClick={handleAskClarification}
                     disabled={!isInteractable}
-                    className="px-4 py-1.5 border border-[rgba(55,50,47,0.2)] rounded-full text-[#605A57] text-xs font-medium hover:border-[#37322F] transition-colors disabled:opacity-40"
+                    className="px-4 py-1.5 border border-white/15 rounded-full text-white/55 text-xs font-medium hover:border-white/35 hover:text-white transition-colors disabled:opacity-30"
                   >
-                    Ask for clarification
+                    Clarify
                   </button>
                 )}
               </div>
+            </>
+          ) : (
+            <div className="text-center py-4">
+              <div className="text-white font-medium mb-1">Interview complete</div>
+              <div className="text-white/50 text-xs">Generating your evaluation report…</div>
             </div>
           )}
         </div>

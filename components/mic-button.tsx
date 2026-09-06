@@ -10,8 +10,8 @@ interface MicButtonProps {
   onStart: () => void
   onStop: () => void
   disabled?: boolean
-  /** When true, mic auto-starts — hide "tap to speak", emphasize I'm done */
   autoMode?: boolean
+  variant?: "light" | "dark"
 }
 
 export default function MicButton({
@@ -25,11 +25,13 @@ export default function MicButton({
   onStop,
   disabled = false,
   autoMode = false,
+  variant = "light",
 }: MicButtonProps) {
   const bars = 7
   const baseHeight = 12
   const maxExtra = 28
   const liveText = [transcript, interimTranscript].filter(Boolean).join(" ").trim()
+  const dark = variant === "dark"
 
   return (
     <div className="flex flex-col items-center gap-3 w-full">
@@ -49,7 +51,7 @@ export default function MicButton({
                 return (
                   <div
                     key={i}
-                    className="w-1 rounded-full bg-red-500 transition-all duration-75"
+                    className="w-1 rounded-full bg-red-400 transition-all duration-75"
                     style={{ height: `${barH}px` }}
                   />
                 )
@@ -70,28 +72,36 @@ export default function MicButton({
               isListening
                 ? "bg-red-500 hover:bg-red-600 scale-110"
                 : isProcessing
-                  ? "bg-[#C5BDB9] cursor-not-allowed"
-                  : "bg-[#37322F] hover:bg-[#2A2520] hover:scale-105 active:scale-95"
+                  ? dark
+                    ? "bg-white/20 cursor-not-allowed"
+                    : "bg-[#C5BDB9] cursor-not-allowed"
+                  : dark
+                    ? "bg-white text-[#1A1815] hover:bg-white/90 hover:scale-105"
+                    : "bg-[#37322F] hover:bg-[#2A2520] hover:scale-105 active:scale-95"
             }
             disabled:opacity-60
           `}
         >
           {isProcessing ? (
-            <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            <div
+              className={`w-5 h-5 border-2 rounded-full animate-spin ${
+                dark ? "border-white/30 border-t-white" : "border-white/30 border-t-white"
+              }`}
+            />
           ) : isListening ? (
             <div className="w-5 h-5 rounded-sm bg-white" />
           ) : (
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
               <path
                 d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"
-                stroke="white"
+                stroke={dark ? "#1A1815" : "white"}
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
               <path
                 d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"
-                stroke="white"
+                stroke={dark ? "#1A1815" : "white"}
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -101,7 +111,7 @@ export default function MicButton({
         </button>
       </div>
 
-      <p className="text-xs font-medium text-[#605A57]">
+      <p className={`text-xs font-medium ${dark ? "text-white/55" : "text-[#605A57]"}`}>
         {isProcessing
           ? "Wrapping up your answer…"
           : isListening
@@ -115,33 +125,51 @@ export default function MicButton({
               : "Tap to speak"}
       </p>
 
-      {/* Live captions */}
       {(isListening || isProcessing) && (
-        <div className="w-full max-w-md px-4 py-3 bg-[#F0EDE9] rounded-xl border border-[rgba(55,50,47,0.12)] min-h-[3.5rem]">
-          <div className="text-[10px] uppercase tracking-[0.14em] text-[#8A827C] mb-1">
+        <div
+          className={`w-full max-w-md px-4 py-3 rounded-xl min-h-[3.5rem] border ${
+            dark
+              ? "bg-white/8 border-white/12 backdrop-blur-md"
+              : "bg-[#F0EDE9] border-[rgba(55,50,47,0.12)]"
+          }`}
+        >
+          <div
+            className={`text-[10px] uppercase tracking-[0.14em] mb-1 ${
+              dark ? "text-white/40" : "text-[#8A827C]"
+            }`}
+          >
             Live captions
           </div>
           {liveText ? (
-            <p className="text-sm text-[#37322F] leading-relaxed">
+            <p className={`text-sm leading-relaxed ${dark ? "text-white/90" : "text-[#37322F]"}`}>
               {transcript}
               {interimTranscript ? (
-                <span className="text-[#605A57]/80"> {interimTranscript}</span>
+                <span className={dark ? "text-white/50" : "text-[#605A57]/80"}> {interimTranscript}</span>
               ) : null}
-              <span className="inline-block w-[5px] h-[13px] ml-0.5 align-middle bg-[#37322F]/50 animate-pulse" />
+              <span
+                className={`inline-block w-[5px] h-[13px] ml-0.5 align-middle animate-pulse ${
+                  dark ? "bg-white/50" : "bg-[#37322F]/50"
+                }`}
+              />
             </p>
           ) : (
-            <p className="text-sm text-[#C5BDB9] italic">Waiting for your voice…</p>
+            <p className={`text-sm italic ${dark ? "text-white/30" : "text-[#C5BDB9]"}`}>
+              Waiting for your voice…
+            </p>
           )}
         </div>
       )}
 
-      {/* Primary finish control */}
       {isListening && (
         <button
           type="button"
           onClick={onStop}
           disabled={disabled}
-          className="w-full max-w-md h-12 rounded-2xl bg-[#37322F] text-white text-sm font-semibold hover:bg-[#2A2520] transition-colors shadow-sm"
+          className={`w-full max-w-md h-12 rounded-2xl text-sm font-semibold transition-colors shadow-sm ${
+            dark
+              ? "bg-white text-[#1A1815] hover:bg-white/90"
+              : "bg-[#37322F] text-white hover:bg-[#2A2520]"
+          }`}
         >
           I’m done answering
         </button>
