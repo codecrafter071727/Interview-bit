@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, useCallback, type RefObject } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { useSessionStore, useSettingsStore } from "../../lib/store"
+import { useSessionStore, useSettingsStore, resolveGroqKeys, resolveGeminiKeys } from "../../lib/store"
 import type { Difficulty } from "../../lib/store"
 import { APIRouter } from "../../lib/api-router"
 import { buildAnswerEvaluationPrompt, buildEvaluationReportPrompt } from "../../lib/prompts"
@@ -67,7 +67,8 @@ function normalizeArtifact(
 export default function InterviewPage() {
   const router = useRouter()
   const session = useSessionStore()
-  const { groqKeys, geminiKeys, inputMode, setInputMode } = useSettingsStore()
+  const { inputMode, setInputMode, aiKeyMode, customGroqKeys, customGeminiKeys } =
+    useSettingsStore()
 
   const voice = useVoice()
   const [avatarState, setAvatarState] = useState<AvatarState>("idle")
@@ -132,7 +133,11 @@ export default function InterviewPage() {
     return () => clearInterval(id)
   }, [plan, isFinished])
 
-  const apiRouter = useRef(new APIRouter(groqKeys, geminiKeys))
+  const apiRouter = useRef(new APIRouter(resolveGroqKeys(), resolveGeminiKeys()))
+
+  useEffect(() => {
+    apiRouter.current = new APIRouter(resolveGroqKeys(), resolveGeminiKeys())
+  }, [aiKeyMode, customGroqKeys, customGeminiKeys])
   const handleMicStopRef = useRef<() => Promise<void>>(async () => {})
 
   const recordTurnScore = useCallback(

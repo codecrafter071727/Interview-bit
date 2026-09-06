@@ -11,12 +11,12 @@ const faqData: FAQItem[] = [
   {
     question: "How does InterviewAI work?",
     answer:
-      "Upload your resume, select your target role and interview type, and we generate a personalized interview plan powered by Groq LLaMA-70B. The AI asks questions via text-to-speech (Deepgram Aura), you respond with your voice, and it decides whether to follow up or move on — just like a real interviewer would.",
+      "Upload your resume, select your target role and interview type, and we generate a personalized interview plan. The AI asks questions via text-to-speech, you respond with your voice, and it decides whether to follow up or move on — just like a real interviewer would.",
   },
   {
     question: "Do I need to pay for API keys?",
     answer:
-      "No — all supported providers (Groq and Gemini) offer free tiers. Groq gives 14,400 free requests per day. Deepgram has a free tier too. You paste your own keys in Settings; they're stored locally in your browser and never leave your device.",
+      "You can use Vishu's master keys for free, or bring your own Groq and Gemini keys in Settings. Custom keys stay in your browser and never leave your device. Voice always uses Vishu's master TTS & STT.",
   },
   {
     question: "What interview types does InterviewAI support?",
@@ -26,7 +26,7 @@ const faqData: FAQItem[] = [
   {
     question: "How is voice handled?",
     answer:
-      "We use Deepgram Nova-2 for speech-to-text — your microphone audio is streamed to Deepgram's API and transcribed in real time. The AI interviewer's questions are spoken via Deepgram Aura TTS. If you prefer, you can switch to text-only mode at any time.",
+      "Your mic audio is transcribed in real time for live captions, and the interviewer speaks back with natural TTS. Prefer typing? Switch to text-only mode any time.",
   },
   {
     question: "How accurate is the evaluation report?",

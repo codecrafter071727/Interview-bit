@@ -543,7 +543,7 @@ const STEPS = [
 const FEATURES = [
   { title: "Resume intelligence",  desc: "AI reads your resume and asks about YOUR actual projects, stack, and experience — not generic questions.",
     icon: <svg key="f1" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a10 10 0 100 20 10 10 0 000-20z"/><path d="M12 8v4l3 3"/></svg> },
-  { title: "Voice-first interface", desc: "Speak naturally. Our Deepgram-powered engine handles accents, filler words, and pauses gracefully.",
+  { title: "Voice-first interface", desc: "Speak naturally. Our speech engine handles accents, filler words, and pauses gracefully.",
     icon: <svg key="f2" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg> },
   { title: "Smart follow-ups",     desc: "Impressive answer? The AI probes deeper. Vague? It gently redirects — just like the best interviewers.",
     icon: <svg key="f3" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> },
@@ -558,7 +558,7 @@ const FEATURES = [
 const FAQS = [
   { q: "How does InterviewAI personalize questions for me?", a: "When you upload your resume, the AI parses your experience, projects, tech stack, and education. Every question in the interview references your actual background — not a generic template." },
   { q: "What types of interviews can I practice?", a: "Technical (DSA + system design), Behavioral (STAR format), HR (culture fit, motivation, salary), and Mixed. Difficulty runs Very Easy → Senior for confidence practice through senior bar. Pick an interviewer persona: Chill Startup, FAANG Grilling, or Bar-Raiser." },
-  { q: "Can I use my voice during interviews?", a: "Yes. The interview page has a microphone button. Our Deepgram-powered speech engine transcribes your answers in real time with high accuracy." },
+  { q: "Can I use my voice during interviews?", a: "Yes. The interview page has a microphone button. Speech is transcribed in real time with high accuracy, and the interviewer talks back with natural TTS." },
   { q: "How is my score calculated?", a: "The AI evaluates each answer on relevance, depth, structure, and communication. You get a 0–10 per question and an overall 0–100 score with a hiring recommendation." },
   { q: "Is my data private?", a: "Yes. Your resume and interview transcripts are never shared publicly unless you opt in to public profile and leaderboard. You can delete your data at any time." },
   { q: "Do I need a credit card to start?", a: "No. The Free tier gives you 3 interviews per month with full AI feedback, no card required." },

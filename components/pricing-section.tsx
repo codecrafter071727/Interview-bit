@@ -64,7 +64,7 @@ export default function PricingSection() {
           features={[
             "3 mock interviews per day",
             "All 4 interview types",
-            "Voice input via Deepgram",
+            "Voice input with live captions",
             "Full evaluation report",
             "PDF export",
             "Your own API keys",
@@ -81,7 +81,7 @@ export default function PricingSection() {
           description="Unlimited interviews with managed keys — no setup required."
           features={[
             "Unlimited interviews",
-            "Managed Groq + Deepgram keys",
+            "Managed AI + voice keys",
             "Priority API routing",
             "Advanced evaluation rubric",
             "Interview history",

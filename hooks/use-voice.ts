@@ -1,8 +1,8 @@
 "use client"
 
 import { useState, useRef, useCallback, useEffect } from "react"
+import { resolveVoiceKey } from "../lib/store"
 import { synthesizeSpeech, playAudioBuffer } from "../lib/deepgram"
-import { useSettingsStore } from "../lib/store"
 
 export type VoiceState = "idle" | "listening" | "processing" | "speaking"
 
@@ -58,7 +58,7 @@ function downsampleTo16k(input: Float32Array, inputSampleRate: number): Int16Arr
 }
 
 export function useVoice(): UseVoiceReturn {
-  const { deepgramKey } = useSettingsStore()
+  const voiceKey = resolveVoiceKey()
 
   const [voiceState, setVoiceState] = useState<VoiceState>("idle")
   const [transcript, setTranscript] = useState("")
@@ -129,8 +129,8 @@ export function useVoice(): UseVoiceReturn {
     async (onSilence?: () => void) => {
       if (!isSupported) return
       if (listeningActiveRef.current) return
-      if (!deepgramKey) {
-        console.error("Deepgram key missing — voice listening requires it for live captions.")
+      if (!voiceKey) {
+        console.error("Master voice key missing. Voice listening requires Vishu's TTS/STT keys.")
         return
       }
 
@@ -167,7 +167,7 @@ export function useVoice(): UseVoiceReturn {
 
         const socket = new WebSocket(
           `wss://api.deepgram.com/v1/listen?${params.toString()}`,
-          ["token", deepgramKey]
+          ["token", voiceKey]
         )
         socketRef.current = socket
         socket.binaryType = "arraybuffer"
@@ -195,11 +195,11 @@ export function useVoice(): UseVoiceReturn {
         }
 
         socket.onerror = () => {
-          console.error("Deepgram live socket error")
+          console.error("Voice live socket error")
         }
 
         await new Promise<void>((resolve, reject) => {
-          const timeout = setTimeout(() => reject(new Error("Deepgram WS timeout")), 8000)
+          const timeout = setTimeout(() => reject(new Error("Voice WS timeout")), 8000)
           socket.onopen = () => {
             clearTimeout(timeout)
             resolve()
@@ -279,7 +279,7 @@ export function useVoice(): UseVoiceReturn {
         setVoiceState("idle")
       }
     },
-    [isSupported, deepgramKey, closeSocket, stopAudioGraph]
+    [isSupported, voiceKey, closeSocket, stopAudioGraph]
   )
 
   const stopListening = useCallback(async (): Promise<string> => {
@@ -318,7 +318,7 @@ export function useVoice(): UseVoiceReturn {
         } catch {
           // ignore
         }
-        // Give Deepgram a moment to flush finals
+        // Give STT a moment to flush finals
         const t = setTimeout(finish, 350)
         socket.onclose = () => {
           clearTimeout(t)
@@ -342,7 +342,7 @@ export function useVoice(): UseVoiceReturn {
       setVoiceState("speaking")
 
       try {
-        if (!deepgramKey) {
+        if (!voiceKey) {
           const utt = new SpeechSynthesisUtterance(text)
           utt.onstart = () => onStart?.()
           utt.onend = () => {
@@ -362,7 +362,7 @@ export function useVoice(): UseVoiceReturn {
           return
         }
 
-        const buffer = await synthesizeSpeech(text, deepgramKey, "aura-asteria-en")
+        const buffer = await synthesizeSpeech(text, voiceKey, "aura-asteria-en")
         const cancel = playAudioBuffer(
           buffer,
           () => {
@@ -383,7 +383,7 @@ export function useVoice(): UseVoiceReturn {
         onEnd?.()
       }
     },
-    [deepgramKey, stopListening]
+    [voiceKey, stopListening]
   )
 
   const cancelSpeech = useCallback(() => {

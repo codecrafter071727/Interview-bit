@@ -147,8 +147,11 @@ export type InterviewerPersona = "Chill Startup" | "FAANG Grilling" | "Bar-Raise
 
 // ─── Settings Store (persisted to localStorage) ───────────────────────────────
 
-// Read all NEXT_PUBLIC_ env vars for keys (available at runtime in browser)
-function getEnvGroqKeys(): string[] {
+export type AiKeyMode = "master" | "custom"
+export type VoiceKeyMode = "master"
+
+/** Vishu's bundled keys from env (NEXT_PUBLIC_*) */
+export function getEnvGroqKeys(): string[] {
   const keys = [
     process.env.NEXT_PUBLIC_GROQ_KEY_1,
     process.env.NEXT_PUBLIC_GROQ_KEY_2,
@@ -160,7 +163,7 @@ function getEnvGroqKeys(): string[] {
   return keys.length ? keys : []
 }
 
-function getEnvGeminiKeys(): string[] {
+export function getEnvGeminiKeys(): string[] {
   const keys = [
     process.env.NEXT_PUBLIC_GEMINI_KEY_1,
     process.env.NEXT_PUBLIC_GEMINI_KEY_2,
@@ -170,50 +173,93 @@ function getEnvGeminiKeys(): string[] {
   return keys.length ? keys : []
 }
 
+export function getMasterVoiceKey(): string {
+  return process.env.NEXT_PUBLIC_DEEPGRAM_KEY ?? ""
+}
+
 interface SettingsState {
-  groqKeys: string[]
-  geminiKeys: string[]
-  deepgramKey: string
+  aiKeyMode: AiKeyMode
+  voiceKeyMode: VoiceKeyMode
+  customGroqKeys: string[]
+  customGeminiKeys: string[]
   inputMode: InputMode
-  setGroqKeys: (keys: string[]) => void
-  setGeminiKeys: (keys: string[]) => void
-  setDeepgramKey: (key: string) => void
+  setAiKeyMode: (mode: AiKeyMode) => void
+  setVoiceKeyMode: (mode: VoiceKeyMode) => void
+  setCustomGroqKeys: (keys: string[]) => void
+  setCustomGeminiKeys: (keys: string[]) => void
   setInputMode: (mode: InputMode) => void
+}
+
+type PersistedSettings = Partial<SettingsState> & {
+  /** Legacy fields from older settings UI */
+  groqKeys?: string[]
+  geminiKeys?: string[]
+  deepgramKey?: string
 }
 
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
-      groqKeys: getEnvGroqKeys(),
-      geminiKeys: getEnvGeminiKeys(),
-      deepgramKey: process.env.NEXT_PUBLIC_DEEPGRAM_KEY ?? "",
+      aiKeyMode: "master" as AiKeyMode,
+      voiceKeyMode: "master" as VoiceKeyMode,
+      customGroqKeys: [""],
+      customGeminiKeys: [""],
       inputMode: "voice",
-      setGroqKeys: (keys) => set({ groqKeys: keys }),
-      setGeminiKeys: (keys) => set({ geminiKeys: keys }),
-      setDeepgramKey: (key) => set({ deepgramKey: key }),
+      setAiKeyMode: (aiKeyMode) => set({ aiKeyMode }),
+      setVoiceKeyMode: (voiceKeyMode) => set({ voiceKeyMode }),
+      setCustomGroqKeys: (customGroqKeys) => set({ customGroqKeys }),
+      setCustomGeminiKeys: (customGeminiKeys) => set({ customGeminiKeys }),
       setInputMode: (mode) => set({ inputMode: mode }),
     }),
-    { 
+    {
       name: "interviewai-settings",
-      // Env vars always win over cached localStorage values
-      merge: (persisted, current) => ({
-        ...current,
-        ...(persisted as Partial<SettingsState>),
-        // Always override keys from env if env has them
-        groqKeys: getEnvGroqKeys().length
-          ? getEnvGroqKeys()
-          : (persisted as Partial<SettingsState>)?.groqKeys ?? current.groqKeys,
-        geminiKeys: getEnvGeminiKeys().length
-          ? getEnvGeminiKeys()
-          : (persisted as Partial<SettingsState>)?.geminiKeys ?? current.geminiKeys,
-        deepgramKey:
-          process.env.NEXT_PUBLIC_DEEPGRAM_KEY
-            ? process.env.NEXT_PUBLIC_DEEPGRAM_KEY
-            : (persisted as Partial<SettingsState>)?.deepgramKey ?? current.deepgramKey,
-      }),
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as PersistedSettings
+        const customGroq =
+          p.customGroqKeys?.length
+            ? p.customGroqKeys
+            : p.groqKeys?.length
+              ? p.groqKeys
+              : current.customGroqKeys
+        const customGemini =
+          p.customGeminiKeys?.length
+            ? p.customGeminiKeys
+            : p.geminiKeys?.length
+              ? p.geminiKeys
+              : current.customGeminiKeys
+
+        return {
+          ...current,
+          aiKeyMode: p.aiKeyMode === "custom" ? "custom" : "master",
+          voiceKeyMode: "master",
+          customGroqKeys: customGroq.length ? customGroq : [""],
+          customGeminiKeys: customGemini.length ? customGemini : [""],
+          inputMode: p.inputMode ?? current.inputMode,
+        }
+      },
     }
   )
 )
+
+/** Effective Groq keys for API calls based on selected mode */
+export function resolveGroqKeys(state?: Pick<SettingsState, "aiKeyMode" | "customGroqKeys">): string[] {
+  const s = state ?? useSettingsStore.getState()
+  if (s.aiKeyMode === "master") return getEnvGroqKeys()
+  return (s.customGroqKeys ?? []).map((k) => k.trim()).filter(Boolean)
+}
+
+export function resolveGeminiKeys(
+  state?: Pick<SettingsState, "aiKeyMode" | "customGeminiKeys">
+): string[] {
+  const s = state ?? useSettingsStore.getState()
+  if (s.aiKeyMode === "master") return getEnvGeminiKeys()
+  return (s.customGeminiKeys ?? []).map((k) => k.trim()).filter(Boolean)
+}
+
+/** Voice always uses Vishu's master TTS/STT key */
+export function resolveVoiceKey(): string {
+  return getMasterVoiceKey()
+}
 
 // ─── Session Store (NOT persisted — reset each session) ───────────────────────
 

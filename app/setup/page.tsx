@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect, useRef, type ReactNode, type DragEvent } from "react"
 import { useRouter } from "next/navigation"
 import { useSession } from "next-auth/react"
-import { useSessionStore, useSettingsStore } from "../../lib/store"
+import { useSessionStore, useSettingsStore, resolveGroqKeys, resolveGeminiKeys } from "../../lib/store"
 import type { InterviewType, Difficulty, InterviewerPersona, ParsedResume } from "../../lib/store"
 import { extractTextFromFile } from "../../lib/resume-parser"
 import { APIRouter } from "../../lib/api-router"
@@ -59,7 +59,9 @@ const PLAN_STAGES = [
 export default function SetupPage() {
   const router = useRouter()
   const { data: authSession, status: authStatus } = useSession()
-  const { groqKeys, geminiKeys } = useSettingsStore()
+  const { aiKeyMode, customGroqKeys, customGeminiKeys } = useSettingsStore()
+  const groqKeys = resolveGroqKeys({ aiKeyMode, customGroqKeys })
+  const geminiKeys = resolveGeminiKeys({ aiKeyMode, customGeminiKeys })
   const session = useSessionStore()
 
   const [step, setStep] = useState<Step>(1)

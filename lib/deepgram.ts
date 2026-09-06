@@ -9,7 +9,7 @@ export async function transcribeAudio(
   audioBlob: Blob,
   apiKey: string
 ): Promise<string> {
-  if (!apiKey) throw new Error("Deepgram API key not set. Add it in Settings.")
+  if (!apiKey) throw new Error("Voice API key not set. Select Vishu's master TTS & STT keys in Settings.")
 
   const res = await fetch(
     `${DEEPGRAM_BASE}/listen?model=nova-2&smart_format=true&language=en`,
@@ -41,7 +41,7 @@ export async function synthesizeSpeech(
   apiKey: string,
   voice = "aura-asteria-en"
 ): Promise<ArrayBuffer> {
-  if (!apiKey) throw new Error("Deepgram API key not set. Add it in Settings.")
+  if (!apiKey) throw new Error("Voice API key not set. Select Vishu's master TTS & STT keys in Settings.")
 
   const res = await fetch(`${DEEPGRAM_BASE}/speak?model=${voice}`, {
     method: "POST",
