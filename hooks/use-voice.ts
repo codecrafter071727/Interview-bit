@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useRef, useCallback, useEffect } from "react"
-import { transcribeAudio, synthesizeSpeech, playAudioBuffer } from "../lib/deepgram"
+import { synthesizeSpeech, playAudioBuffer } from "../lib/deepgram"
 import { useSettingsStore } from "../lib/store"
 
 export type VoiceState = "idle" | "listening" | "processing" | "speaking"
@@ -9,202 +9,334 @@ export type VoiceState = "idle" | "listening" | "processing" | "speaking"
 interface UseVoiceReturn {
   voiceState: VoiceState
   transcript: string
-  audioLevel: number        // 0–1, for waveform visualization
+  interimTranscript: string
+  audioLevel: number
   startListening: (onSilence?: () => void) => Promise<void>
-  stopListening: () => Promise<string>  // returns final transcript
+  stopListening: () => Promise<string>
   speak: (text: string, onEnd?: () => void) => Promise<void>
   cancelSpeech: () => void
   isSupported: boolean
-  silenceCountdown: number | null  // seconds until auto-stop, null if not in final countdown
+  silenceCountdown: number | null
 }
 
-// ── Config ────────────────────────────────────────────────────────────────────
-const SILENCE_THRESHOLD = 0.04    // rms level below this = silent
-const SILENCE_DURATION_MS = 3000  // 3s of sustained silence → auto-stop
-const MIN_RECORDING_MS = 1500     // never auto-stop before 1.5s (let user start speaking)
-const COUNTDOWN_START_MS = 2000   // show countdown in the last 1s (when 2s elapsed of silence)
+const SILENCE_THRESHOLD = 0.035
+const SILENCE_DURATION_MS = 2800
+const MIN_RECORDING_MS = 1800
+const COUNTDOWN_START_MS = 1800
+const TARGET_SAMPLE_RATE = 16000
+
+function downsampleTo16k(input: Float32Array, inputSampleRate: number): Int16Array {
+  if (inputSampleRate === TARGET_SAMPLE_RATE) {
+    const out = new Int16Array(input.length)
+    for (let i = 0; i < input.length; i++) {
+      const s = Math.max(-1, Math.min(1, input[i]))
+      out[i] = s < 0 ? s * 0x8000 : s * 0x7fff
+    }
+    return out
+  }
+
+  const ratio = inputSampleRate / TARGET_SAMPLE_RATE
+  const newLength = Math.floor(input.length / ratio)
+  const result = new Int16Array(newLength)
+  let offsetResult = 0
+  let offsetBuffer = 0
+  while (offsetResult < result.length) {
+    const nextOffsetBuffer = Math.floor((offsetResult + 1) * ratio)
+    let accum = 0
+    let count = 0
+    for (let i = offsetBuffer; i < nextOffsetBuffer && i < input.length; i++) {
+      accum += input[i]
+      count++
+    }
+    const sample = count > 0 ? accum / count : 0
+    const s = Math.max(-1, Math.min(1, sample))
+    result[offsetResult] = s < 0 ? s * 0x8000 : s * 0x7fff
+    offsetResult++
+    offsetBuffer = nextOffsetBuffer
+  }
+  return result
+}
 
 export function useVoice(): UseVoiceReturn {
   const { deepgramKey } = useSettingsStore()
 
   const [voiceState, setVoiceState] = useState<VoiceState>("idle")
   const [transcript, setTranscript] = useState("")
+  const [interimTranscript, setInterimTranscript] = useState("")
   const [audioLevel, setAudioLevel] = useState(0)
   const [silenceCountdown, setSilenceCountdown] = useState<number | null>(null)
 
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
-  const audioChunksRef = useRef<Blob[]>([])
   const audioContextRef = useRef<AudioContext | null>(null)
-  const analyserRef = useRef<AnalyserNode | null>(null)
+  const processorRef = useRef<ScriptProcessorNode | null>(null)
+  const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null)
   const animFrameRef = useRef<number>(0)
   const cancelSpeechRef = useRef<(() => void) | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
+  const socketRef = useRef<WebSocket | null>(null)
+  const finalPartsRef = useRef<string[]>([])
+  const interimRef = useRef("")
+  const listeningActiveRef = useRef(false)
 
-  // Silence detection — refs so no extra re-renders on every frame
-  const silentSinceRef = useRef<number | null>(null)  // timestamp when silence started
+  const silentSinceRef = useRef<number | null>(null)
   const recordingStartRef = useRef<number>(0)
   const onSilenceRef = useRef<(() => void) | null>(null)
   const autoStopFiredRef = useRef(false)
+  const stopResolverRef = useRef<((text: string) => void) | null>(null)
 
   const isSupported =
     typeof window !== "undefined" &&
     !!navigator.mediaDevices?.getUserMedia &&
-    typeof MediaRecorder !== "undefined"
+    typeof AudioContext !== "undefined"
 
-  // ── Audio level animation + silence detection ─────────────────────────────
-
-  const startAudioLevelAnimation = useCallback((stream: MediaStream) => {
-    const ctx = new AudioContext()
-    const analyser = ctx.createAnalyser()
-    analyser.fftSize = 256
-    const source = ctx.createMediaStreamSource(stream)
-    source.connect(analyser)
-    audioContextRef.current = ctx
-    analyserRef.current = analyser
-
-    const dataArray = new Uint8Array(analyser.frequencyBinCount)
-
-    function tick() {
-      analyser.getByteFrequencyData(dataArray)
-      const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length
-      const level = Math.min(1, avg / 128)
-      setAudioLevel(level)
-
-      // ── Silence detection logic ──────────────────────────────────────────
-      const now = Date.now()
-      const elapsed = now - recordingStartRef.current
-
-      if (elapsed > MIN_RECORDING_MS && onSilenceRef.current && !autoStopFiredRef.current) {
-        if (level < SILENCE_THRESHOLD) {
-          // Start or continue silence window
-          if (silentSinceRef.current === null) {
-            silentSinceRef.current = now
-          }
-          const silentDuration = now - silentSinceRef.current
-
-          // Show countdown in the last second before auto-stop
-          if (silentDuration >= COUNTDOWN_START_MS) {
-            const remaining = Math.ceil((SILENCE_DURATION_MS - silentDuration) / 1000)
-            setSilenceCountdown(remaining > 0 ? remaining : 0)
-          }
-
-          // Auto-stop after SILENCE_DURATION_MS
-          if (silentDuration >= SILENCE_DURATION_MS) {
-            autoStopFiredRef.current = true
-            setSilenceCountdown(null)
-            const cb = onSilenceRef.current
-            onSilenceRef.current = null
-            cb()          // fire — this will call stopListening() in the interview page
-            return        // exit tick loop — recorder is stopping
-          }
-        } else {
-          // Voice detected — reset silence window + countdown
-          silentSinceRef.current = null
-          setSilenceCountdown(null)
-        }
-      }
-
-      animFrameRef.current = requestAnimationFrame(tick)
-    }
-
-    tick()
-  }, [])
-
-  const stopAudioLevelAnimation = useCallback(() => {
+  const stopAudioGraph = useCallback(() => {
     cancelAnimationFrame(animFrameRef.current)
     setAudioLevel(0)
     setSilenceCountdown(null)
     silentSinceRef.current = null
     try {
+      processorRef.current?.disconnect()
+      sourceRef.current?.disconnect()
       audioContextRef.current?.close()
     } catch {
       // ignore
     }
+    processorRef.current = null
+    sourceRef.current = null
     audioContextRef.current = null
-    analyserRef.current = null
   }, [])
 
-  // ── startListening — accepts optional auto-stop callback ──────────────────
-
-  const startListening = useCallback(async (onSilence?: () => void) => {
-    if (!isSupported) return
-
+  const closeSocket = useCallback(() => {
+    const socket = socketRef.current
+    socketRef.current = null
+    if (!socket) return
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      streamRef.current = stream
-      audioChunksRef.current = []
-      setTranscript("")
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: "CloseStream" }))
+      }
+      socket.close()
+    } catch {
+      // ignore
+    }
+  }, [])
 
-      // Reset silence tracking
-      silentSinceRef.current = null
-      recordingStartRef.current = Date.now()
-      autoStopFiredRef.current = false
-      onSilenceRef.current = onSilence ?? null
+  const finalizeTranscript = useCallback(() => {
+    const finals = finalPartsRef.current.join(" ").replace(/\s+/g, " ").trim()
+    const interim = interimRef.current.trim()
+    return finals || interim
+  }, [])
 
-      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-        ? "audio/webm;codecs=opus"
-        : "audio/webm"
-
-      const recorder = new MediaRecorder(stream, { mimeType })
-      mediaRecorderRef.current = recorder
-
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) audioChunksRef.current.push(e.data)
+  const startListening = useCallback(
+    async (onSilence?: () => void) => {
+      if (!isSupported) return
+      if (listeningActiveRef.current) return
+      if (!deepgramKey) {
+        console.error("Deepgram key missing — voice listening requires it for live captions.")
+        return
       }
 
-      recorder.start(100)
-      setVoiceState("listening")
-      startAudioLevelAnimation(stream)
-    } catch (err) {
-      console.error("Mic access denied:", err)
-      setVoiceState("idle")
-    }
-  }, [isSupported, startAudioLevelAnimation])
+      try {
+        cancelSpeechRef.current?.()
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            channelCount: 1,
+          },
+        })
+        streamRef.current = stream
+        finalPartsRef.current = []
+        interimRef.current = ""
+        setTranscript("")
+        setInterimTranscript("")
+        silentSinceRef.current = null
+        recordingStartRef.current = Date.now()
+        autoStopFiredRef.current = false
+        onSilenceRef.current = onSilence ?? null
+        listeningActiveRef.current = true
 
-  // ── stopListening — manual or called by silence auto-stop ─────────────────
+        const params = new URLSearchParams({
+          model: "nova-2",
+          language: "en",
+          smart_format: "true",
+          interim_results: "true",
+          endpointing: "400",
+          encoding: "linear16",
+          sample_rate: String(TARGET_SAMPLE_RATE),
+          channels: "1",
+        })
+
+        const socket = new WebSocket(
+          `wss://api.deepgram.com/v1/listen?${params.toString()}`,
+          ["token", deepgramKey]
+        )
+        socketRef.current = socket
+        socket.binaryType = "arraybuffer"
+
+        socket.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data as string)
+            const alt = data?.channel?.alternatives?.[0]
+            const text = (alt?.transcript as string | undefined)?.trim() ?? ""
+            if (!text) return
+
+            if (data.is_final) {
+              finalPartsRef.current.push(text)
+              interimRef.current = ""
+              const joined = finalPartsRef.current.join(" ").replace(/\s+/g, " ").trim()
+              setTranscript(joined)
+              setInterimTranscript("")
+            } else {
+              interimRef.current = text
+              setInterimTranscript(text)
+            }
+          } catch {
+            // ignore malformed frames
+          }
+        }
+
+        socket.onerror = () => {
+          console.error("Deepgram live socket error")
+        }
+
+        await new Promise<void>((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error("Deepgram WS timeout")), 8000)
+          socket.onopen = () => {
+            clearTimeout(timeout)
+            resolve()
+          }
+          socket.onclose = () => {
+            clearTimeout(timeout)
+            // If closed before open, reject; after open it's fine
+          }
+        })
+
+        const audioCtx = new AudioContext()
+        audioContextRef.current = audioCtx
+        if (audioCtx.state === "suspended") await audioCtx.resume()
+
+        const source = audioCtx.createMediaStreamSource(stream)
+        sourceRef.current = source
+        const processor = audioCtx.createScriptProcessor(4096, 1, 1)
+        processorRef.current = processor
+
+        const analyser = audioCtx.createAnalyser()
+        analyser.fftSize = 256
+        source.connect(analyser)
+        source.connect(processor)
+        // Keep processor alive without playing mic into speakers
+        const zeroGain = audioCtx.createGain()
+        zeroGain.gain.value = 0
+        processor.connect(zeroGain)
+        zeroGain.connect(audioCtx.destination)
+
+        const dataArray = new Uint8Array(analyser.frequencyBinCount)
+
+        processor.onaudioprocess = (e) => {
+          if (!listeningActiveRef.current) return
+          const input = e.inputBuffer.getChannelData(0)
+          const pcm = downsampleTo16k(input, audioCtx.sampleRate)
+          if (socket.readyState === WebSocket.OPEN) {
+            socket.send(pcm.buffer)
+          }
+
+          analyser.getByteFrequencyData(dataArray)
+          const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length
+          const level = Math.min(1, avg / 128)
+          setAudioLevel(level)
+
+          const now = Date.now()
+          const elapsed = now - recordingStartRef.current
+          if (elapsed > MIN_RECORDING_MS && onSilenceRef.current && !autoStopFiredRef.current) {
+            if (level < SILENCE_THRESHOLD) {
+              if (silentSinceRef.current === null) silentSinceRef.current = now
+              const silentDuration = now - silentSinceRef.current
+              if (silentDuration >= COUNTDOWN_START_MS) {
+                const remaining = Math.ceil((SILENCE_DURATION_MS - silentDuration) / 1000)
+                setSilenceCountdown(remaining > 0 ? remaining : 0)
+              }
+              if (silentDuration >= SILENCE_DURATION_MS) {
+                autoStopFiredRef.current = true
+                setSilenceCountdown(null)
+                const cb = onSilenceRef.current
+                onSilenceRef.current = null
+                cb?.()
+              }
+            } else {
+              silentSinceRef.current = null
+              setSilenceCountdown(null)
+            }
+          }
+        }
+
+        setVoiceState("listening")
+      } catch (err) {
+        console.error("Mic / live STT failed:", err)
+        listeningActiveRef.current = false
+        closeSocket()
+        stopAudioGraph()
+        streamRef.current?.getTracks().forEach((t) => t.stop())
+        streamRef.current = null
+        setVoiceState("idle")
+      }
+    },
+    [isSupported, deepgramKey, closeSocket, stopAudioGraph]
+  )
 
   const stopListening = useCallback(async (): Promise<string> => {
-    // Cancel any pending auto-stop so it doesn't double-fire
     onSilenceRef.current = null
     silentSinceRef.current = null
     setSilenceCountdown(null)
 
+    if (!listeningActiveRef.current) {
+      return finalizeTranscript()
+    }
+
+    listeningActiveRef.current = false
+    setVoiceState("processing")
+
     return new Promise((resolve) => {
-      const recorder = mediaRecorderRef.current
-      if (!recorder || recorder.state === "inactive") {
-        resolve(transcript)
-        return
-      }
+      stopResolverRef.current = resolve
+      const socket = socketRef.current
 
-      recorder.onstop = async () => {
-        stopAudioLevelAnimation()
+      const finish = () => {
+        stopAudioGraph()
         streamRef.current?.getTracks().forEach((t) => t.stop())
-        setVoiceState("processing")
-
-        try {
-          const audioBlob = new Blob(audioChunksRef.current, {
-            type: recorder.mimeType,
-          })
-          const text = await transcribeAudio(audioBlob, deepgramKey)
-          setTranscript(text)
-          setVoiceState("idle")
-          resolve(text)
-        } catch (err) {
-          console.error("STT error:", err)
-          setVoiceState("idle")
-          resolve("")
-        }
+        streamRef.current = null
+        closeSocket()
+        const text = finalizeTranscript()
+        setTranscript(text)
+        setInterimTranscript("")
+        setVoiceState("idle")
+        const resolver = stopResolverRef.current
+        stopResolverRef.current = null
+        resolver?.(text)
       }
 
-      recorder.stop()
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        try {
+          socket.send(JSON.stringify({ type: "CloseStream" }))
+        } catch {
+          // ignore
+        }
+        // Give Deepgram a moment to flush finals
+        const t = setTimeout(finish, 350)
+        socket.onclose = () => {
+          clearTimeout(t)
+          finish()
+        }
+      } else {
+        finish()
+      }
     })
-  }, [deepgramKey, stopAudioLevelAnimation, transcript])
-
-  // ── speak ─────────────────────────────────────────────────────────────────
+  }, [closeSocket, stopAudioGraph, finalizeTranscript])
 
   const speak = useCallback(
     async (text: string, onEnd?: () => void) => {
       cancelSpeechRef.current?.()
+      // Don't listen while interviewer is speaking
+      if (listeningActiveRef.current) {
+        await stopListening()
+      }
       setVoiceState("speaking")
 
       try {
@@ -237,7 +369,7 @@ export function useVoice(): UseVoiceReturn {
         onEnd?.()
       }
     },
-    [deepgramKey]
+    [deepgramKey, stopListening]
   )
 
   const cancelSpeech = useCallback(() => {
@@ -245,19 +377,21 @@ export function useVoice(): UseVoiceReturn {
     setVoiceState("idle")
   }, [])
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       onSilenceRef.current = null
+      listeningActiveRef.current = false
       cancelSpeechRef.current?.()
-      stopAudioLevelAnimation()
+      closeSocket()
+      stopAudioGraph()
       streamRef.current?.getTracks().forEach((t) => t.stop())
     }
-  }, [stopAudioLevelAnimation])
+  }, [closeSocket, stopAudioGraph])
 
   return {
     voiceState,
     transcript,
+    interimTranscript,
     audioLevel,
     silenceCountdown,
     startListening,

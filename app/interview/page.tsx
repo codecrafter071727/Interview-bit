@@ -44,14 +44,25 @@ export default function InterviewPage() {
   }, [session.messages])
 
   const apiRouter = useRef(new APIRouter(groqKeys, geminiKeys))
+  const handleMicStopRef = useRef<() => Promise<void>>(async () => {})
+
+  const beginListening = useCallback(async () => {
+    if (useSettingsStore.getState().inputMode !== "voice") return
+    if (isFinished || useSessionStore.getState().phase === "done") return
+    setAvatarState("listening")
+    await voice.startListening(() => {
+      void handleMicStopRef.current()
+    })
+  }, [voice, isFinished])
 
   const askQuestion = useCallback(async (questionText: string) => {
     session.addMessage({ role: "interviewer", content: questionText })
     setAvatarState("speaking")
     await voice.speak(questionText, () => {
-      setAvatarState("listening")
+      // Auto-open mic as soon as the interviewer finishes speaking
+      void beginListening()
     })
-  }, [session, voice])
+  }, [session, voice, beginListening])
 
   // Start opening once per plan — never re-fire if messages already exist (remount-safe)
   useEffect(() => {
@@ -250,11 +261,18 @@ export default function InterviewPage() {
   }, [plan, currentRound, phase, session, askQuestion, advanceToNext, generateReport, isFinished])
 
   const handleMicStop = useCallback(async () => {
-    const transcript = await voice.stopListening()
-    if (transcript.trim()) {
-      await handleSubmitAnswer(transcript)
+    const text = await voice.stopListening()
+    if (text.trim()) {
+      await handleSubmitAnswer(text)
+    } else {
+      // Empty capture — reopen mic so the loop doesn't die
+      await beginListening()
     }
-  }, [voice, handleSubmitAnswer])
+  }, [voice, handleSubmitAnswer, beginListening])
+
+  useEffect(() => {
+    handleMicStopRef.current = handleMicStop
+  }, [handleMicStop])
 
   const handleSkip = useCallback(async () => {
     if (busyRef.current || isFinished || phase === "done") return
@@ -298,7 +316,8 @@ export default function InterviewPage() {
     !isAIThinking &&
     avatarState !== "speaking" &&
     !isFinished &&
-    phase !== "done"
+    phase !== "done" &&
+    voice.voiceState !== "processing"
 
   const progressLabel =
     isFinished || phase === "done"
@@ -416,11 +435,13 @@ export default function InterviewPage() {
                     isListening={voice.voiceState === "listening"}
                     audioLevel={voice.audioLevel}
                     transcript={voice.transcript}
+                    interimTranscript={voice.interimTranscript}
                     isProcessing={voice.voiceState === "processing"}
                     silenceCountdown={voice.silenceCountdown}
-                    onStart={() => isInteractable && voice.startListening(handleMicStop)}
+                    onStart={() => isInteractable && beginListening()}
                     onStop={handleMicStop}
-                    disabled={!isInteractable}
+                    disabled={!isInteractable && voice.voiceState !== "listening"}
+                    autoMode
                   />
                 </div>
               )}
