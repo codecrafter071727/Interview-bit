@@ -223,7 +223,18 @@ export default function AnalyticsPage() {
 
   const hasRadar = Object.values(data?.rubricBreakdown ?? {}).some((v) => v != null)
 
-  const difficultyOrder = ["Internship", "Mid", "Senior", "Staff"]
+  const difficultyOrder = [
+    "Very Easy",
+    "Easy",
+    "Beginner",
+    "Mid",
+    "Tough",
+    "Advanced",
+    "Senior",
+    // legacy
+    "Internship",
+    "Staff",
+  ]
   const sortedDifficulty = [...(data?.byDifficulty ?? [])].sort(
     (a, b) => difficultyOrder.indexOf(a.difficulty) - difficultyOrder.indexOf(b.difficulty)
   )

@@ -58,7 +58,12 @@ export interface Message {
   content: string
   questionIndex?: number
   timestamp: number
+  /** Interviewer lines stay hidden in the transcript until TTS actually starts */
+  spoken?: boolean
 }
+
+/** Live interview progression inside a session */
+export type InterviewPhase = "opening" | "rounds" | "closing" | "done"
 
 export interface PerQuestionFeedback {
   question: string
@@ -66,6 +71,26 @@ export interface PerQuestionFeedback {
   score: number
   feedback: string
   what_a_great_answer_looks_like: string
+  /** Evidence-backed axes when available */
+  communication?: number
+  depth?: number
+  structure?: number
+  evidence_quote?: string
+}
+
+export interface TurnRubricScore {
+  id: string
+  turnIndex: number
+  phase: InterviewPhase
+  question: string
+  answerExcerpt: string
+  communication: number // 0-10
+  depth: number // 0-10
+  structure: number // 0-10
+  overall: number // 0-10 avg
+  evidenceQuote: string
+  flags: string[]
+  timestamp: number
 }
 
 export interface EvaluationReport {
@@ -76,6 +101,21 @@ export interface EvaluationReport {
   per_question_feedback: PerQuestionFeedback[]
   hiring_recommendation: "Strong Hire" | "Hire" | "No Hire"
   suggested_next_steps: string[]
+  /** Evidence-backed extensions */
+  rubric_averages?: {
+    communication: number
+    depth: number
+    structure: number
+  }
+  score_trajectory?: Array<{ turn: number; overall: number; label?: string }>
+  evidence_highlights?: Array<{
+    kind: "strength" | "gap" | "gold"
+    quote: string
+    why: string
+  }>
+  coaching_plan?: Array<{ focus: string; drill: string; why: string }>
+  verdict_detail?: string
+  confidence_note?: string
 }
 
 export type InterviewStatus =
@@ -88,14 +128,22 @@ export type InterviewStatus =
   | "evaluating"
   | "done"
 
-/** Live interview progression inside a session */
-export type InterviewPhase = "opening" | "rounds" | "closing" | "done"
-
-
 export type InputMode = "voice" | "text"
 
 export type InterviewType = "Technical" | "Behavioral" | "HR" | "Mixed"
-export type Difficulty = "Internship" | "Mid" | "Senior" | "Staff"
+/** Confidence ladder → senior bar */
+export type Difficulty =
+  | "Very Easy"
+  | "Easy"
+  | "Beginner"
+  | "Mid"
+  | "Tough"
+  | "Advanced"
+  | "Senior"
+
+/** Changes tone, pacing, and follow-up aggression */
+export type InterviewerPersona = "Chill Startup" | "FAANG Grilling" | "Bar-Raiser"
+
 
 // ─── Settings Store (persisted to localStorage) ───────────────────────────────
 
@@ -177,6 +225,7 @@ interface SessionState {
   targetCompany: string
   interviewType: InterviewType
   difficulty: Difficulty
+  persona: InterviewerPersona
   interviewPlan: InterviewPlan | null
   messages: Message[]
   currentRoundIndex: number // -1 = opening warm-up; 0..n-1 = planned rounds
@@ -184,6 +233,7 @@ interface SessionState {
   isFollowUp: boolean
   followUpCount: number
   report: EvaluationReport | null
+  turnScores: TurnRubricScore[]
 
   // Actions
   setSessionId: (id: string) => void
@@ -193,8 +243,11 @@ interface SessionState {
   setTargetCompany: (company: string) => void
   setInterviewType: (type: InterviewType) => void
   setDifficulty: (level: Difficulty) => void
+  setPersona: (persona: InterviewerPersona) => void
   setInterviewPlan: (plan: InterviewPlan) => void
-  addMessage: (message: Omit<Message, "id" | "timestamp">) => void
+  addMessage: (message: Omit<Message, "id" | "timestamp">) => string
+  revealMessage: (id: string) => void
+  addTurnScore: (score: Omit<TurnRubricScore, "id" | "timestamp">) => void
   advanceRound: () => void
   setPhase: (phase: InterviewPhase) => void
   setIsFollowUp: (v: boolean) => void
@@ -211,7 +264,8 @@ const sessionDefaults = {
   targetRole: "",
   targetCompany: "",
   interviewType: "Mixed" as InterviewType,
-  difficulty: "Mid" as Difficulty,
+  difficulty: "Beginner" as Difficulty,
+  persona: "Chill Startup" as InterviewerPersona,
   interviewPlan: null,
   messages: [],
   currentRoundIndex: -1,
@@ -219,6 +273,7 @@ const sessionDefaults = {
   isFollowUp: false,
   followUpCount: 0,
   report: null,
+  turnScores: [] as TurnRubricScore[],
 }
 
 export const useSessionStore = create<SessionState>()((set) => ({
@@ -231,6 +286,7 @@ export const useSessionStore = create<SessionState>()((set) => ({
   setTargetCompany: (company) => set({ targetCompany: company }),
   setInterviewType: (type) => set({ interviewType: type }),
   setDifficulty: (level) => set({ difficulty: level }),
+  setPersona: (persona) => set({ persona }),
   setInterviewPlan: (plan) =>
     set({
       interviewPlan: plan,
@@ -240,14 +296,36 @@ export const useSessionStore = create<SessionState>()((set) => ({
       followUpCount: 0,
       messages: [],
       report: null,
+      turnScores: [],
     }),
-  addMessage: (msg) =>
+  addMessage: (msg) => {
+    const id = `${Date.now()}-${Math.random()}`
     set((state) => ({
       messages: [
         ...state.messages,
         {
           ...msg,
-          id: `${Date.now()}-${Math.random()}`,
+          content: typeof msg.content === "string" ? msg.content : String(msg.content ?? ""),
+          id,
+          timestamp: Date.now(),
+        },
+      ],
+    }))
+    return id
+  },
+  revealMessage: (id) =>
+    set((state) => ({
+      messages: state.messages.map((m) =>
+        m.id === id ? { ...m, spoken: true } : m
+      ),
+    })),
+  addTurnScore: (score) =>
+    set((state) => ({
+      turnScores: [
+        ...state.turnScores,
+        {
+          ...score,
+          id: `ts-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           timestamp: Date.now(),
         },
       ],

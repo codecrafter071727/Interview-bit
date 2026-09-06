@@ -88,7 +88,7 @@ model Interview {
   targetRole    String
   targetCompany String?
   interviewType String   // Technical | Behavioral | HR | Mixed
-  difficulty    String   // Internship | Mid | Senior | Staff
+  difficulty    String   // Very Easy | Easy | Beginner | Mid | Tough | Advanced | Senior
   status        String   @default("done")
 
   // Timing

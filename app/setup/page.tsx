@@ -2,15 +2,15 @@
 
 import { useState, useCallback, useEffect, useRef, type ReactNode, type DragEvent } from "react"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
 import { useSession } from "next-auth/react"
 import { useSessionStore, useSettingsStore } from "../../lib/store"
-import type { InterviewType, Difficulty, ParsedResume } from "../../lib/store"
+import type { InterviewType, Difficulty, InterviewerPersona, ParsedResume } from "../../lib/store"
 import { extractTextFromFile } from "../../lib/resume-parser"
 import { APIRouter } from "../../lib/api-router"
 import { buildResumeParsePrompt, buildInterviewPlanPrompt } from "../../lib/prompts"
 import { extractJson } from "../../lib/utils"
-import AuthButton from "../../components/auth-button"
+import { DIFFICULTIES, DIFFICULTY_META, PERSONAS, PERSONA_META } from "../../lib/interview-config"
+import AppShell, { PageHeader } from "../../components/app-shell"
 
 type Step = 1 | 2 | 3
 type LoadPhase = "idle" | "parse" | "plan"
@@ -23,7 +23,6 @@ type SavedResumeRow = {
 }
 
 const INTERVIEW_TYPES: InterviewType[] = ["Technical", "Behavioral", "HR", "Mixed"]
-const DIFFICULTIES: Difficulty[] = ["Internship", "Mid", "Senior", "Staff"]
 
 const STEP_META: Record<Step, { label: string; title: string; subtitle: string }> = {
   1: {
@@ -34,7 +33,7 @@ const STEP_META: Record<Step, { label: string; title: string; subtitle: string }
   2: {
     label: "Configure",
     title: "Set the interview brief",
-    subtitle: "Tell the agent who you're interviewing for — it will tailor questions to that role and bar.",
+    subtitle: "Role, company, difficulty ladder, and interviewer persona — tone and pressure change with your picks.",
   },
   3: {
     label: "Launch",
@@ -77,7 +76,8 @@ export default function SetupPage() {
   const [targetRole, setTargetRole] = useState("")
   const [targetCompany, setTargetCompany] = useState("")
   const [interviewType, setInterviewType] = useState<InterviewType>("Mixed")
-  const [difficulty, setDifficulty] = useState<Difficulty>("Mid")
+  const [difficulty, setDifficulty] = useState<Difficulty>("Beginner")
+  const [persona, setPersona] = useState<InterviewerPersona>("Chill Startup")
   const [savedResumes, setSavedResumes] = useState<SavedResumeRow[]>([])
   const [loadingSaved, setLoadingSaved] = useState(false)
 
@@ -220,6 +220,7 @@ export default function SetupPage() {
     session.setTargetCompany(targetCompany)
     session.setInterviewType(interviewType)
     session.setDifficulty(difficulty)
+    session.setPersona(persona)
     setParseError("")
     setStep(3)
   }
@@ -237,7 +238,8 @@ export default function SetupPage() {
         session.targetRole,
         session.targetCompany,
         session.interviewType,
-        session.difficulty
+        session.difficulty,
+        session.persona
       )
 
       setStageIndex(2)
@@ -262,118 +264,59 @@ export default function SetupPage() {
   const meta = STEP_META[step]
 
   return (
-    <div className="w-full min-h-screen bg-[#F7F5F3] flex flex-col relative overflow-hidden">
-      {/* Atmosphere */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-70"
-        style={{
-          background:
-            "radial-gradient(ellipse 80% 50% at 50% -10%, rgba(55,50,47,0.08), transparent 55%), radial-gradient(ellipse 40% 30% at 90% 80%, rgba(55,50,47,0.04), transparent)",
-        }}
-      />
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.35]"
-        style={{
-          backgroundImage:
-            "linear-gradient(rgba(55,50,47,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(55,50,47,0.04) 1px, transparent 1px)",
-          backgroundSize: "48px 48px",
-          maskImage: "linear-gradient(to bottom, black 0%, transparent 70%)",
-        }}
-      />
-
-      {/* Nav */}
-      <div className="relative z-10 w-full flex justify-center py-4 px-6 border-b border-[rgba(55,50,47,0.1)] bg-[#F7F5F3]/80 backdrop-blur-sm">
-        <div className="w-full max-w-[1060px] flex items-center justify-between">
-          <Link href="/" className="text-[#37322F] text-lg font-medium font-sans tracking-tight">
-            InterviewAI
-          </Link>
-          <div className="flex items-center gap-4">
-            <span className="hidden sm:inline text-[11px] uppercase tracking-[0.14em] text-[#8A827C]">
-              Agent setup
-            </span>
-            <AuthButton />
-            <Link
-              href="/profile"
-              className="text-[rgba(49,45,43,0.70)] text-sm font-medium font-sans hover:text-[#37322F] transition-colors"
-            >
-              Profile
-            </Link>
-            <Link
-              href="/settings"
-              className="text-[rgba(49,45,43,0.70)] text-sm font-medium font-sans hover:text-[#37322F] transition-colors"
-            >
-              Settings
-            </Link>
-          </div>
-        </div>
-      </div>
-
+    <AppShell maxWidth="max-w-xl">
       {/* Step rail */}
-      <div className="relative z-10 w-full flex justify-center px-4 pt-8 pb-2">
-        <div className="w-full max-w-xl flex items-center gap-1">
-          {([1, 2, 3] as Step[]).map((s) => {
-            const active = s === step
-            const done = s < step
-            return (
-              <div key={s} className="flex-1 flex flex-col gap-2">
-                <div
-                  className={`h-[3px] rounded-full transition-all duration-500 ${
-                    done || active ? "bg-[#37322F]" : "bg-[rgba(55,50,47,0.12)]"
-                  } ${active ? "opacity-100" : done ? "opacity-70" : "opacity-100"}`}
-                />
-                <div className="flex items-baseline justify-between px-0.5">
-                  <span
-                    className={`text-[11px] font-medium tracking-wide ${
-                      active ? "text-[#37322F]" : "text-[#8A827C]"
-                    }`}
-                  >
-                    {STEP_META[s].label}
-                  </span>
-                  <span className="text-[10px] text-[#C5BDB9] tabular-nums">0{s}</span>
-                </div>
+      <div className="flex items-center gap-1.5 mb-8">
+        {([1, 2, 3] as Step[]).map((s) => {
+          const active = s === step
+          const done = s < step
+          return (
+            <div key={s} className="flex-1 flex flex-col gap-2">
+              <div
+                className={`h-[3px] rounded-full transition-all duration-500 ${
+                  done || active ? "bg-emerald-400" : "bg-white/10"
+                }`}
+              />
+              <div className="flex items-baseline justify-between px-0.5">
+                <span
+                  className={`text-[11px] font-medium tracking-wide ${
+                    active ? "text-white" : "text-white/35"
+                  }`}
+                >
+                  {STEP_META[s].label}
+                </span>
+                <span className="text-[10px] text-white/25 tabular-nums">0{s}</span>
               </div>
-            )
-          })}
-        </div>
+            </div>
+          )
+        })}
       </div>
 
-      <div className="relative z-10 flex-1 flex items-start justify-center py-8 px-4">
-        <div className="w-full max-w-xl flex flex-col gap-6">
-          <header className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#37322F] opacity-30" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#37322F]" />
-              </span>
-              <span className="text-[11px] uppercase tracking-[0.16em] text-[#8A827C] font-medium">
-                Live agent · step {step}/3
-              </span>
-            </div>
-            <h1 className="text-[#37322F] text-[1.75rem] sm:text-[2rem] font-semibold font-sans tracking-tight leading-tight">
-              {meta.title}
-            </h1>
-            <p className="text-[#605A57] text-sm font-sans leading-relaxed max-w-md">
-              {step === 2 ? `Hi ${firstName} — ${meta.subtitle}` : meta.subtitle}
-            </p>
-          </header>
+      <PageHeader
+        eyebrow={`Live agent · step ${step}/3`}
+        title={meta.title}
+        description={step === 2 ? `Hi ${firstName} — ${meta.subtitle}` : meta.subtitle}
+      />
+
+      <div className="flex flex-col gap-6">
 
           {/* ── Step 1: Upload ── */}
           {step === 1 && (
             <div className="flex flex-col gap-5">
               {/* Saved resumes (signed-in) */}
               {authStatus === "authenticated" && (
-                <div className="rounded-2xl border border-[rgba(55,50,47,0.1)] bg-white/90 p-4 flex flex-col gap-3">
+                <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 flex flex-col gap-3">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="text-[11px] uppercase tracking-[0.14em] text-[#8A827C] font-medium">
+                    <div className="text-[11px] uppercase tracking-[0.14em] text-white/40 font-medium">
                       Saved resumes
                     </div>
                     {loadingSaved && (
-                      <span className="text-[11px] text-[#8A827C]">Loading…</span>
+                      <span className="text-[11px] text-white/40">Loading…</span>
                     )}
                   </div>
 
                   {!loadingSaved && savedResumes.length === 0 && (
-                    <p className="text-[#8A827C] text-sm leading-relaxed">
+                    <p className="text-white/40 text-sm leading-relaxed">
                       {authSession?.user?.name
                         ? "No saved resume yet. Complete an interview once and it’ll show up here."
                         : "Sign in to reuse a previously saved resume."}
@@ -383,14 +326,14 @@ export default function SetupPage() {
                   {savedResumes.map((row) => (
                     <div
                       key={row.interviewId}
-                      className="rounded-xl border border-[rgba(55,50,47,0.12)] bg-[#F7F5F3]/80 p-3.5 flex flex-col gap-2.5"
+                      className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5 flex flex-col gap-2.5"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <div className="text-[#37322F] text-sm font-medium truncate">
+                          <div className="text-white text-sm font-medium truncate">
                             {row.resume.name}
                           </div>
-                          <div className="text-[#8A827C] text-xs mt-0.5">
+                          <div className="text-white/40 text-xs mt-0.5">
                             Last used for {row.lastRole} ·{" "}
                             {new Date(row.savedAt).toLocaleDateString()}
                           </div>
@@ -399,7 +342,7 @@ export default function SetupPage() {
                           type="button"
                           onClick={() => handleUseSavedResume(row)}
                           disabled={isLoading}
-                          className="flex-shrink-0 h-9 px-3.5 bg-[#37322F] rounded-xl text-white text-xs font-medium hover:bg-[#2A2520] transition-colors disabled:opacity-50"
+                          className="flex-shrink-0 h-9 px-3.5 bg-white rounded-xl text-[#0C0B0A] text-xs font-semibold hover:bg-white/90 transition-colors disabled:opacity-50"
                         >
                           Use this
                         </button>
@@ -409,13 +352,13 @@ export default function SetupPage() {
                           {row.resume.skills.slice(0, 8).map((s) => (
                             <span
                               key={s}
-                              className="px-2 py-0.5 border border-[rgba(55,50,47,0.1)] bg-white text-[#605A57] text-[11px]"
+                              className="px-2 py-0.5 border border-white/10 bg-white/5 text-white/55 text-[11px]"
                             >
                               {s}
                             </span>
                           ))}
                           {row.resume.skills.length > 8 && (
-                            <span className="text-[#8A827C] text-[11px] self-center">
+                            <span className="text-white/40 text-[11px] self-center">
                               +{row.resume.skills.length - 8}
                             </span>
                           )}
@@ -428,9 +371,9 @@ export default function SetupPage() {
 
               {authStatus === "authenticated" && savedResumes.length > 0 && (
                 <div className="flex items-center gap-3">
-                  <div className="flex-1 h-px bg-[rgba(55,50,47,0.12)]" />
-                  <span className="text-[#8A827C] text-[11px] uppercase tracking-wider">or upload new</span>
-                  <div className="flex-1 h-px bg-[rgba(55,50,47,0.12)]" />
+                  <div className="flex-1 h-px bg-white/10" />
+                  <span className="text-white/40 text-[11px] uppercase tracking-wider">or upload new</span>
+                  <div className="flex-1 h-px bg-white/10" />
                 </div>
               )}
 
@@ -444,15 +387,15 @@ export default function SetupPage() {
                 onClick={() => document.getElementById("file-input")?.click()}
                 className={`relative border border-dashed rounded-2xl p-8 flex flex-col items-center gap-3 cursor-pointer transition-all duration-300 ${
                   isDragging
-                    ? "border-[#37322F] bg-white shadow-[0_0_0_4px_rgba(55,50,47,0.06)]"
-                    : "border-[rgba(55,50,47,0.22)] bg-white/70 hover:bg-white hover:border-[rgba(55,50,47,0.4)]"
+                    ? "border-emerald-400/50 bg-white/[0.06] shadow-[0_0_0_4px_rgba(52,211,153,0.08)]"
+                    : "border-white/20 bg-white/[0.03] hover:bg-white/[0.06] hover:border-white/35"
                 }`}
               >
-                <div className="w-11 h-11 rounded-xl bg-[#37322F] flex items-center justify-center">
+                <div className="w-11 h-11 rounded-xl bg-white flex items-center justify-center">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
                     <path
                       d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"
-                      stroke="white"
+                      stroke="#0C0B0A"
                       strokeWidth="2"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -461,15 +404,15 @@ export default function SetupPage() {
                 </div>
                 {file ? (
                   <div className="text-center">
-                    <div className="text-[#37322F] text-sm font-medium">{file.name}</div>
-                    <div className="text-[#8A827C] text-xs mt-1">
+                    <div className="text-white text-sm font-medium">{file.name}</div>
+                    <div className="text-white/40 text-xs mt-1">
                       {(file.size / 1024).toFixed(0)} KB · click to replace
                     </div>
                   </div>
                 ) : (
                   <div className="text-center">
-                    <div className="text-[#37322F] text-sm font-medium">Drop PDF or DOCX</div>
-                    <div className="text-[#8A827C] text-xs mt-1">or click to browse — agent reads it client-side</div>
+                    <div className="text-white text-sm font-medium">Drop PDF or DOCX</div>
+                    <div className="text-white/40 text-xs mt-1">or click to browse — agent reads it client-side</div>
                   </div>
                 )}
                 <input
@@ -484,9 +427,9 @@ export default function SetupPage() {
               </div>
 
               <div className="flex items-center gap-3">
-                <div className="flex-1 h-px bg-[rgba(55,50,47,0.12)]" />
-                <span className="text-[#8A827C] text-[11px] uppercase tracking-wider">or paste</span>
-                <div className="flex-1 h-px bg-[rgba(55,50,47,0.12)]" />
+                <div className="flex-1 h-px bg-white/10" />
+                <span className="text-white/40 text-[11px] uppercase tracking-wider">or paste</span>
+                <div className="flex-1 h-px bg-white/10" />
               </div>
 
               <textarea
@@ -494,7 +437,7 @@ export default function SetupPage() {
                 onChange={(e) => setPastedText(e.target.value)}
                 placeholder="Paste resume text — the agent will parse skills, experience, and projects…"
                 rows={6}
-                className="w-full px-4 py-3 rounded-2xl border border-[rgba(55,50,47,0.12)] bg-white/80 text-[#37322F] text-sm font-sans placeholder-[#C5BDB9] focus:outline-none focus:border-[#37322F] focus:bg-white resize-none transition-colors"
+                className="w-full px-4 py-3 rounded-2xl border border-white/10 bg-white/5 text-white text-sm font-sans placeholder-white/25 focus:outline-none focus:border-white/35 focus:bg-white/8 resize-none transition-colors"
               />
 
               {parseError && <ErrorLine message={parseError} />}
@@ -502,7 +445,7 @@ export default function SetupPage() {
               <button
                 onClick={handleParseResume}
                 disabled={isLoading}
-                className="w-full h-12 bg-[#37322F] rounded-2xl text-white text-sm font-medium font-sans hover:bg-[#2A2520] transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="w-full h-12 bg-white rounded-2xl text-[#0C0B0A] text-sm font-semibold font-sans hover:bg-white/90 transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 Run resume agent →
               </button>
@@ -513,12 +456,12 @@ export default function SetupPage() {
           {step === 2 && (
             <div className="flex flex-col gap-5">
               {session.resumeData?.skills?.length ? (
-                <div className="rounded-2xl border border-[rgba(55,50,47,0.1)] bg-white/80 p-4">
+                <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
                   <div className="flex items-center justify-between mb-2.5">
-                    <div className="text-[11px] uppercase tracking-[0.14em] text-[#8A827C] font-medium">
+                    <div className="text-[11px] uppercase tracking-[0.14em] text-white/40 font-medium">
                       Agent extracted
                     </div>
-                    <div className="text-[11px] text-[#605A57]">
+                    <div className="text-[11px] text-white/55">
                       {session.resumeData.skills.length} skills
                     </div>
                   </div>
@@ -526,13 +469,13 @@ export default function SetupPage() {
                     {session.resumeData.skills.slice(0, 12).map((s) => (
                       <span
                         key={s}
-                        className="px-2 py-0.5 border border-[rgba(55,50,47,0.12)] bg-[#F7F5F3] text-[#605A57] text-xs"
+                        className="px-2 py-0.5 border border-white/10 bg-white/5 text-white/55 text-xs"
                       >
                         {s}
                       </span>
                     ))}
                     {session.resumeData.skills.length > 12 && (
-                      <span className="text-[#8A827C] text-xs self-center">
+                      <span className="text-white/40 text-xs self-center">
                         +{session.resumeData.skills.length - 12}
                       </span>
                     )}
@@ -540,7 +483,7 @@ export default function SetupPage() {
                 </div>
               ) : null}
 
-              <div className="flex flex-col gap-4 rounded-2xl border border-[rgba(55,50,47,0.1)] bg-white/80 p-5">
+              <div className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-white/[0.04] p-5">
                 <Field label="Target role *">
                   <input
                     type="text"
@@ -573,7 +516,10 @@ export default function SetupPage() {
                   </div>
                 </Field>
 
-                <Field label="Difficulty">
+                <Field label="Difficulty ladder">
+                  <p className="text-xs text-white/40 mb-2 -mt-1">
+                    From first-interview confidence up to senior bar — pick where you are today.
+                  </p>
                   <div className="flex flex-wrap gap-2">
                     {DIFFICULTIES.map((d) => (
                       <ChoiceChip
@@ -583,6 +529,49 @@ export default function SetupPage() {
                         label={d}
                       />
                     ))}
+                  </div>
+                  <p className="text-xs text-white/55 mt-2 leading-relaxed">
+                    {DIFFICULTY_META[difficulty].blurb}
+                  </p>
+                </Field>
+
+                <Field label="Interviewer persona">
+                  <p className="text-xs text-white/40 mb-2 -mt-1">
+                    Tone, pacing, and how hard they push on follow-ups.
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {PERSONAS.map((p) => {
+                      const active = persona === p
+                      const meta = PERSONA_META[p]
+                      return (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() => setPersona(p)}
+                          className={`text-left rounded-2xl border px-3 py-3 transition-colors ${
+                            active
+                              ? "border-white bg-white text-[#0C0B0A]"
+                              : "border-white/12 bg-white/[0.03] text-white/75 hover:border-white/25"
+                          }`}
+                        >
+                          <div className="text-sm font-semibold">{p}</div>
+                          <div
+                            className={`text-[11px] mt-1 leading-snug ${
+                              active ? "text-[#0C0B0A]/65" : "text-white/40"
+                            }`}
+                          >
+                            {meta.blurb}
+                          </div>
+                          <div
+                            className={`text-[10px] uppercase tracking-wider mt-2 ${
+                              active ? "text-[#0C0B0A]/40" : "text-white/30"
+                            }`}
+                          >
+                            Follow-ups · {meta.followUpAggression}
+                          </div>
+                        </button>
+                      )
+                    })}
                   </div>
                 </Field>
               </div>
@@ -603,8 +592,8 @@ export default function SetupPage() {
           {/* ── Step 3: Confirm ── */}
           {step === 3 && (
             <div className="flex flex-col gap-5">
-              <div className="rounded-2xl border border-[rgba(55,50,47,0.1)] bg-white/80 p-5 flex flex-col gap-3">
-                <div className="text-[11px] uppercase tracking-[0.14em] text-[#8A827C] font-medium mb-1">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 flex flex-col gap-3">
+                <div className="text-[11px] uppercase tracking-[0.14em] text-white/40 font-medium mb-1">
                   Brief locked
                 </div>
                 <SummaryRow label="Candidate" value={session.resumeData?.name || "—"} />
@@ -612,20 +601,22 @@ export default function SetupPage() {
                 {session.targetCompany && <SummaryRow label="Company" value={session.targetCompany} />}
                 <SummaryRow label="Interview type" value={session.interviewType} />
                 <SummaryRow label="Difficulty" value={session.difficulty} />
+                <SummaryRow label="Persona" value={session.persona} />
               </div>
 
               <div className="flex items-center gap-4 p-4 rounded-2xl bg-[#1A1815]">
-                <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-[#37322F] flex-shrink-0 flex items-center justify-center">
+                <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-white flex-shrink-0 flex items-center justify-center">
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-                    <circle cx="12" cy="8" r="4" stroke="white" strokeWidth="1.5" />
-                    <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" stroke="white" strokeWidth="1.5" strokeLinecap="round" />
+                    <circle cx="12" cy="8" r="4" stroke="#0C0B0A" strokeWidth="1.5" />
+                    <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" stroke="#0C0B0A" strokeWidth="1.5" strokeLinecap="round" />
                   </svg>
                   <span className="absolute bottom-1 right-1 w-2 h-2 rounded-full bg-emerald-400" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-white text-sm font-medium">AI interviewer standing by</div>
+                  <div className="text-white text-sm font-medium">{session.persona} standing by</div>
                   <div className="text-white/45 text-xs mt-0.5">
-                    ~{session.interviewType === "Mixed" ? 5 : 4} rounds · voice or text · adaptive follow-ups
+                    {session.difficulty} · ~{session.interviewType === "Mixed" ? 5 : 4} rounds ·{" "}
+                    {PERSONA_META[session.persona].followUpAggression} follow-ups
                   </div>
                   <div className="flex items-center gap-1.5 mt-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -647,32 +638,31 @@ export default function SetupPage() {
             </div>
           )}
         </div>
-      </div>
 
       {/* Agentic loading overlay */}
       {isLoading && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#F7F5F3]/85 backdrop-blur-md">
-          <div className="w-full max-w-md rounded-2xl border border-[rgba(55,50,47,0.12)] bg-white shadow-[0_24px_80px_rgba(55,50,47,0.12)] overflow-hidden">
-            <div className="px-5 py-4 border-b border-[rgba(55,50,47,0.08)] flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">
+          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#141210] shadow-[0_24px_80px_rgba(0,0,0,0.55)] overflow-hidden">
+            <div className="px-5 py-4 border-b border-white/8 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <span className="relative flex h-2.5 w-2.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#37322F] opacity-40" />
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#37322F]" />
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-40" />
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400" />
                 </span>
-                <span className="text-[#37322F] text-sm font-medium">
+                <span className="text-white text-sm font-medium">
                   {loadPhase === "plan" ? "Interview agent" : "Resume agent"}
                 </span>
               </div>
-              <span className="text-[11px] text-[#8A827C] tabular-nums font-mono">
+              <span className="text-[11px] text-white/35 tabular-nums font-mono">
                 {Math.min(Math.round(((stageIndex + 1) / stages.length) * 100), 98)}%
               </span>
             </div>
 
             <div className="px-5 py-5 flex flex-col gap-4">
-              <div className="font-mono text-[13px] text-[#37322F] leading-relaxed min-h-[2.5rem]">
-                <span className="text-[#8A827C] select-none">› </span>
+              <div className="font-mono text-[13px] text-white/80 leading-relaxed min-h-[2.5rem]">
+                <span className="text-white/30 select-none">› </span>
                 {statusLine}
-                <span className="inline-block w-[6px] h-[14px] ml-0.5 align-middle bg-[#37322F]/70 animate-pulse" />
+                <span className="inline-block w-[6px] h-[14px] ml-0.5 align-middle bg-emerald-400/70 animate-pulse" />
               </div>
 
               <div className="flex flex-col gap-2.5">
@@ -690,28 +680,28 @@ export default function SetupPage() {
                           <svg width="12" height="10" viewBox="0 0 12 10" fill="none">
                             <path
                               d="M1 5l3.5 3.5L11 1"
-                              stroke="#37322F"
+                              stroke="#34d399"
                               strokeWidth="1.8"
                               strokeLinecap="round"
                               strokeLinejoin="round"
                             />
                           </svg>
                         ) : state === "active" ? (
-                          <div className="w-3 h-3 border-2 border-[#37322F]/25 border-t-[#37322F] rounded-full animate-spin" />
+                          <div className="w-3 h-3 border-2 border-emerald-400/25 border-t-emerald-400 rounded-full animate-spin" />
                         ) : (
-                          <div className="w-1.5 h-1.5 rounded-full bg-[#C5BDB9]" />
+                          <div className="w-1.5 h-1.5 rounded-full bg-white/25" />
                         )}
                       </div>
                       <div className="min-w-0">
                         <div
                           className={`text-sm ${
-                            state === "active" ? "text-[#37322F] font-medium" : "text-[#605A57]"
+                            state === "active" ? "text-white font-medium" : "text-white/55"
                           }`}
                         >
                           {s.label}
                         </div>
                         {state === "active" && (
-                          <div className="text-[11px] text-[#8A827C] mt-0.5">{s.detail}</div>
+                          <div className="text-[11px] text-white/35 mt-0.5">{s.detail}</div>
                         )}
                       </div>
                     </div>
@@ -719,9 +709,9 @@ export default function SetupPage() {
                 })}
               </div>
 
-              <div className="h-1 rounded-full bg-[rgba(55,50,47,0.08)] overflow-hidden">
+              <div className="h-1 rounded-full bg-white/8 overflow-hidden">
                 <div
-                  className="h-full bg-[#37322F] rounded-full transition-all duration-700 ease-out"
+                  className="h-full bg-emerald-400 rounded-full transition-all duration-700 ease-out"
                   style={{ width: `${((stageIndex + 1) / stages.length) * 100}%` }}
                 />
               </div>
@@ -729,18 +719,18 @@ export default function SetupPage() {
           </div>
         </div>
       )}
-    </div>
+    </AppShell>
   )
 }
 
 const inputClass =
-  "w-full px-4 py-3 rounded-xl border border-[rgba(55,50,47,0.12)] bg-[#F7F5F3] text-[#37322F] text-sm font-sans placeholder-[#C5BDB9] focus:outline-none focus:border-[#37322F] focus:bg-white transition-colors"
+  "w-full px-4 py-3 rounded-xl border border-white/12 bg-white/5 text-white text-sm font-sans placeholder-white/25 focus:outline-none focus:border-white/35 focus:bg-white/8 transition-colors"
 
 const primaryBtn =
-  "flex-1 h-12 bg-[#37322F] rounded-2xl text-white text-sm font-medium font-sans hover:bg-[#2A2520] transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center"
+  "flex-1 h-12 bg-white rounded-2xl text-[#0C0B0A] text-sm font-semibold font-sans hover:bg-white/90 transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center"
 
 const ghostBtn =
-  "h-12 px-6 border border-[rgba(55,50,47,0.18)] rounded-2xl text-[#605A57] text-sm font-medium font-sans hover:border-[#37322F] hover:text-[#37322F] transition-colors disabled:opacity-40"
+  "h-12 px-6 border border-white/15 rounded-2xl text-white/55 text-sm font-medium font-sans hover:border-white/35 hover:text-white transition-colors disabled:opacity-40"
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -749,7 +739,7 @@ function delay(ms: number) {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <label className="text-[#37322F] text-xs font-medium mb-1.5 block">{label}</label>
+      <label className="text-white/70 text-xs font-medium mb-1.5 block">{label}</label>
       {children}
     </div>
   )
@@ -768,12 +758,11 @@ function ChoiceChip({
     <button
       type="button"
       onClick={onClick}
-      className={`px-3.5 py-2 text-sm font-medium transition-all border ${
+      className={`px-3.5 py-2 text-sm font-medium transition-all border rounded-[10px] ${
         active
-          ? "bg-[#37322F] text-white border-[#37322F]"
-          : "border-[rgba(55,50,47,0.18)] text-[#605A57] hover:border-[#37322F] bg-transparent"
+          ? "bg-white text-[#0C0B0A] border-white"
+          : "border-white/15 text-white/50 hover:border-white/35 hover:text-white bg-transparent"
       }`}
-      style={{ borderRadius: 10 }}
     >
       {label}
     </button>
@@ -783,15 +772,15 @@ function ChoiceChip({
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between items-center gap-4">
-      <span className="text-[#8A827C] text-sm font-sans">{label}</span>
-      <span className="text-[#37322F] text-sm font-medium font-sans text-right">{value}</span>
+      <span className="text-white/40 text-sm font-sans">{label}</span>
+      <span className="text-white text-sm font-medium font-sans text-right">{value}</span>
     </div>
   )
 }
 
 function ErrorLine({ message }: { message: string }) {
   return (
-    <div className="px-3.5 py-2.5 rounded-xl border border-red-200 bg-red-50 text-red-700 text-sm font-sans">
+    <div className="px-3.5 py-2.5 rounded-xl border border-red-400/30 bg-red-500/10 text-red-300 text-sm font-sans">
       {message}
     </div>
   )

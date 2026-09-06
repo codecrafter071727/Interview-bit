@@ -64,16 +64,24 @@ export async function synthesizeSpeech(
 
 export function playAudioBuffer(
   buffer: ArrayBuffer,
-  onEnd?: () => void
+  onEnd?: () => void,
+  onStart?: () => void
 ): () => void {
   const audioCtx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)()
+  let started = false
 
   audioCtx.decodeAudioData(buffer.slice(0), (decoded) => {
     const source = audioCtx.createBufferSource()
     source.buffer = decoded
     source.connect(audioCtx.destination)
     source.start(0)
+    if (!started) {
+      started = true
+      onStart?.()
+    }
     if (onEnd) source.onended = onEnd
+  }, () => {
+    onEnd?.()
   })
 
   // Return cleanup function

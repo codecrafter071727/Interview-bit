@@ -11,8 +11,9 @@ export async function saveCompletedInterview(payload: {
   targetCompany: string
   interviewType: string
   difficulty: string
+  persona?: string
   resume: ParsedResume | null
-  plan: InterviewPlan | null
+  plan: (InterviewPlan & { persona?: string }) | null
   messages: Message[]
   report: EvaluationReport | null
 }): Promise<string | null> {

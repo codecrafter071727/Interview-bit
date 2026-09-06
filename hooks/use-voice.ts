@@ -13,7 +13,7 @@ interface UseVoiceReturn {
   audioLevel: number
   startListening: (onSilence?: () => void) => Promise<void>
   stopListening: () => Promise<string>
-  speak: (text: string, onEnd?: () => void) => Promise<void>
+  speak: (text: string, opts?: { onStart?: () => void; onEnd?: () => void }) => Promise<void>
   cancelSpeech: () => void
   isSupported: boolean
   silenceCountdown: number | null
@@ -331,7 +331,9 @@ export function useVoice(): UseVoiceReturn {
   }, [closeSocket, stopAudioGraph, finalizeTranscript])
 
   const speak = useCallback(
-    async (text: string, onEnd?: () => void) => {
+    async (text: string, opts?: { onStart?: () => void; onEnd?: () => void }) => {
+      const onStart = opts?.onStart
+      const onEnd = opts?.onEnd
       cancelSpeechRef.current?.()
       // Don't listen while interviewer is speaking
       if (listeningActiveRef.current) {
@@ -342,8 +344,14 @@ export function useVoice(): UseVoiceReturn {
       try {
         if (!deepgramKey) {
           const utt = new SpeechSynthesisUtterance(text)
+          utt.onstart = () => onStart?.()
           utt.onend = () => {
             setVoiceState("idle")
+            onEnd?.()
+          }
+          utt.onerror = () => {
+            setVoiceState("idle")
+            onStart?.() // still reveal transcript if TTS fails mid-way
             onEnd?.()
           }
           window.speechSynthesis.speak(utt)
@@ -355,16 +363,22 @@ export function useVoice(): UseVoiceReturn {
         }
 
         const buffer = await synthesizeSpeech(text, deepgramKey, "aura-asteria-en")
-        const cancel = playAudioBuffer(buffer, () => {
-          setVoiceState("idle")
-          onEnd?.()
-        })
+        const cancel = playAudioBuffer(
+          buffer,
+          () => {
+            setVoiceState("idle")
+            onEnd?.()
+          },
+          () => onStart?.()
+        )
         cancelSpeechRef.current = () => {
           cancel()
           setVoiceState("idle")
         }
       } catch (err) {
         console.error("TTS error:", err)
+        // Reveal + continue even if TTS fails — don't leave transcript stuck hidden
+        onStart?.()
         setVoiceState("idle")
         onEnd?.()
       }

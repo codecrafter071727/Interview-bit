@@ -550,13 +550,13 @@ const FEATURES = [
     icon: <svg key="f4" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="2" y1="20" x2="22" y2="20"/></svg> },
   { title: "Global leaderboard",   desc: "Compare scores against peers worldwide. Set your profile public and share your progress link.",
     icon: <svg key="f5" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9H4a2 2 0 00-2 2v4a2 2 0 002 2h2"/><path d="M18 9h2a2 2 0 012 2v4a2 2 0 01-2 2h-2"/><path d="M8 6h8v13H8z"/><path d="M10 6V4h4v2"/></svg> },
-  { title: "All interview types",  desc: "Technical, Behavioral, HR, Mixed, System Design. Internship through Staff-level difficulty.",
+  { title: "All interview types",  desc: "Technical, Behavioral, HR, Mixed. Difficulty from Very Easy confidence practice through Senior — plus Chill / FAANG / Bar-Raiser personas.",
     icon: <svg key="f6" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/></svg> },
 ]
 
 const FAQS = [
   { q: "How does InterviewAI personalize questions for me?", a: "When you upload your resume, the AI parses your experience, projects, tech stack, and education. Every question in the interview references your actual background — not a generic template." },
-  { q: "What types of interviews can I practice?", a: "Technical (DSA + system design), Behavioral (STAR format), HR (culture fit, motivation, salary), and Mixed. Difficulty ranges from Internship to Staff-level." },
+  { q: "What types of interviews can I practice?", a: "Technical (DSA + system design), Behavioral (STAR format), HR (culture fit, motivation, salary), and Mixed. Difficulty runs Very Easy → Senior for confidence practice through senior bar. Pick an interviewer persona: Chill Startup, FAANG Grilling, or Bar-Raiser." },
   { q: "Can I use my voice during interviews?", a: "Yes. The interview page has a microphone button. Our Deepgram-powered speech engine transcribes your answers in real time with high accuracy." },
   { q: "How is my score calculated?", a: "The AI evaluates each answer on relevance, depth, structure, and communication. You get a 0–10 per question and an overall 0–100 score with a hiring recommendation." },
   { q: "Is my data private?", a: "Yes. Your resume and interview transcripts are never shared publicly unless you opt in to public profile and leaderboard. You can delete your data at any time." },
