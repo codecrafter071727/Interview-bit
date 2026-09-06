@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback } from "react"
 import Link from "next/link"
 import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
@@ -24,9 +24,12 @@ type ProfilePayload = {
   analytics: {
     totalInterviews: number
     avgScore: number | null
+    bestScore: number | null
     strongHires: number
     hires: number
     noHires: number
+    currentStreak: number
+    longestStreak: number
   }
   latestResume: ParsedResume | null
   user: {
@@ -34,6 +37,7 @@ type ProfilePayload = {
     name?: string | null
     email?: string | null
     image?: string | null
+    isPublic?: boolean
   }
 }
 
@@ -43,6 +47,32 @@ export default function ProfilePage() {
   const [data, setData] = useState<ProfilePayload | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
+  const [isPublic, setIsPublic] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  // Load public profile status
+  const loadMe = useCallback(async () => {
+    try {
+      const res = await fetch("/api/me")
+      if (res.ok) {
+        const me = await res.json()
+        setIsPublic(me.isPublic ?? false)
+      }
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  const handleShare = async () => {
+    if (!session?.user?.id) return
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/u/${session.user.id}`)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // ignore
+    }
+  }
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -51,6 +81,7 @@ export default function ProfilePage() {
     }
     if (status !== "authenticated") return
 
+    loadMe()
     let cancelled = false
     ;(async () => {
       setLoading(true)
@@ -69,7 +100,7 @@ export default function ProfilePage() {
     return () => {
       cancelled = true
     }
-  }, [status, router])
+  }, [status, router, loadMe])
 
   const resume = data?.latestResume
   const analytics = data?.analytics
@@ -90,6 +121,7 @@ export default function ProfilePage() {
             InterviewAI
           </Link>
           <div className="flex items-center gap-4">
+            <Link href="/leaderboard" className="text-sm text-[#605A57] hover:text-[#37322F]">Leaderboard</Link>
             <Link href="/setup" className="text-sm text-[#605A57] hover:text-[#37322F]">
               New interview
             </Link>
@@ -122,12 +154,34 @@ export default function ProfilePage() {
                 <p className="text-[#8A827C] text-sm">{session?.user?.email}</p>
               </div>
             </div>
-            <Link
-              href="/setup"
-              className="h-11 px-5 bg-[#37322F] rounded-2xl text-white text-sm font-medium inline-flex items-center justify-center hover:bg-[#2A2520] transition-colors"
-            >
-              Start interview →
-            </Link>
+            <div className="flex items-center gap-3">
+              {isPublic && (
+                <button
+                  onClick={handleShare}
+                  className="h-11 px-5 border border-[rgba(55,50,47,0.15)] rounded-2xl text-[#605A57] text-sm font-medium inline-flex items-center justify-center gap-2 hover:border-[rgba(55,50,47,0.3)] hover:text-[#37322F] transition-all"
+                >
+                  {copied ? (
+                    <><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg> Copied!</>
+                  ) : (
+                    <><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M16 6l-4-4-4 4M12 2v13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg> Share profile</>
+                  )}
+                </button>
+              )}
+              {!isPublic && (
+                <Link
+                  href="/settings"
+                  className="h-11 px-5 border border-dashed border-[rgba(55,50,47,0.2)] rounded-2xl text-[#8A827C] text-sm font-medium inline-flex items-center justify-center hover:border-[rgba(55,50,47,0.35)] hover:text-[#605A57] transition-all"
+                >
+                  Make public →
+                </Link>
+              )}
+              <Link
+                href="/setup"
+                className="h-11 px-5 bg-[#37322F] rounded-2xl text-white text-sm font-medium inline-flex items-center justify-center hover:bg-[#2A2520] transition-colors"
+              >
+                Start interview →
+              </Link>
+            </div>
           </header>
 
           {loading && <p className="text-[#8A827C] text-sm">Loading your history…</p>}
@@ -138,14 +192,31 @@ export default function ProfilePage() {
           {data && (
             <>
               {/* Analytics */}
-              <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <Stat label="Interviews" value={String(analytics?.totalInterviews ?? 0)} />
-                <Stat
-                  label="Avg score"
-                  value={analytics?.avgScore != null ? String(analytics.avgScore) : "—"}
-                />
-                <Stat label="Strong hire" value={String(analytics?.strongHires ?? 0)} />
-                <Stat label="Hire / No hire" value={`${analytics?.hires ?? 0} / ${analytics?.noHires ?? 0}`} />
+              <section className="flex flex-col gap-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-[#37322F] text-xs font-semibold uppercase tracking-wider">Overview</h2>
+                  <Link href="/analytics" className="text-xs text-[#605A57] hover:text-[#37322F] flex items-center gap-1 transition-colors">
+                    Deep analytics →
+                  </Link>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                  <Stat label="Interviews" value={String(analytics?.totalInterviews ?? 0)} />
+                  <Stat
+                    label="Avg score"
+                    value={analytics?.avgScore != null ? String(analytics.avgScore) : "—"}
+                  />
+                  <Stat
+                    label="Best score"
+                    value={analytics?.bestScore != null ? String(analytics.bestScore) : "—"}
+                  />
+                  <Stat label="Strong hire" value={String(analytics?.strongHires ?? 0)} />
+                  <Stat label="Hire / No hire" value={`${analytics?.hires ?? 0} / ${analytics?.noHires ?? 0}`} />
+                  <Stat
+                    label="Streak"
+                    value={analytics?.currentStreak ? `${analytics.currentStreak}🔥` : "—"}
+                    sub={analytics?.longestStreak ? `Best: ${analytics.longestStreak}d` : undefined}
+                  />
+                </div>
               </section>
 
               {/* Latest parsed resume */}
@@ -248,11 +319,12 @@ export default function ProfilePage() {
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div className="rounded-2xl border border-[rgba(55,50,47,0.1)] bg-white/90 px-4 py-4">
       <div className="text-[11px] uppercase tracking-wider text-[#8A827C] mb-1">{label}</div>
       <div className="text-[#37322F] text-xl font-semibold tabular-nums">{value}</div>
+      {sub && <div className="text-[#8A827C] text-[11px] mt-0.5">{sub}</div>}
     </div>
   )
 }

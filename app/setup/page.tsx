@@ -3,8 +3,9 @@
 import { useState, useCallback, useEffect, useRef, type ReactNode, type DragEvent } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
+import { useSession } from "next-auth/react"
 import { useSessionStore, useSettingsStore } from "../../lib/store"
-import type { InterviewType, Difficulty } from "../../lib/store"
+import type { InterviewType, Difficulty, ParsedResume } from "../../lib/store"
 import { extractTextFromFile } from "../../lib/resume-parser"
 import { APIRouter } from "../../lib/api-router"
 import { buildResumeParsePrompt, buildInterviewPlanPrompt } from "../../lib/prompts"
@@ -14,6 +15,13 @@ import AuthButton from "../../components/auth-button"
 type Step = 1 | 2 | 3
 type LoadPhase = "idle" | "parse" | "plan"
 
+type SavedResumeRow = {
+  interviewId: string
+  savedAt: string
+  lastRole: string
+  resume: ParsedResume
+}
+
 const INTERVIEW_TYPES: InterviewType[] = ["Technical", "Behavioral", "HR", "Mixed"]
 const DIFFICULTIES: Difficulty[] = ["Internship", "Mid", "Senior", "Staff"]
 
@@ -21,7 +29,7 @@ const STEP_META: Record<Step, { label: string; title: string; subtitle: string }
   1: {
     label: "Ingest",
     title: "Feed the agent your resume",
-    subtitle: "Drop a file or paste text. The agent will read it, structure your profile, and prepare for the interview.",
+    subtitle: "Reuse a saved resume, or drop a new file / paste text. The agent structures your profile for the interview.",
   },
   2: {
     label: "Configure",
@@ -51,6 +59,7 @@ const PLAN_STAGES = [
 
 export default function SetupPage() {
   const router = useRouter()
+  const { data: authSession, status: authStatus } = useSession()
   const { groqKeys, geminiKeys } = useSettingsStore()
   const session = useSessionStore()
 
@@ -69,8 +78,34 @@ export default function SetupPage() {
   const [targetCompany, setTargetCompany] = useState("")
   const [interviewType, setInterviewType] = useState<InterviewType>("Mixed")
   const [difficulty, setDifficulty] = useState<Difficulty>("Mid")
+  const [savedResumes, setSavedResumes] = useState<SavedResumeRow[]>([])
+  const [loadingSaved, setLoadingSaved] = useState(false)
 
   const stages = loadPhase === "plan" ? PLAN_STAGES : PARSE_STAGES
+
+  useEffect(() => {
+    if (authStatus !== "authenticated") {
+      setSavedResumes([])
+      return
+    }
+    let cancelled = false
+    ;(async () => {
+      setLoadingSaved(true)
+      try {
+        const res = await fetch("/api/resumes")
+        if (!res.ok) return
+        const data = await res.json()
+        if (!cancelled) setSavedResumes(data.resumes ?? [])
+      } catch {
+        // ignore — upload flow still works
+      } finally {
+        if (!cancelled) setLoadingSaved(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [authStatus])
 
   useEffect(() => {
     if (!isLoading) {
@@ -117,6 +152,15 @@ export default function SetupPage() {
     const f = e.dataTransfer.files[0]
     if (f) handleFile(f)
   }, [handleFile])
+
+  const handleUseSavedResume = (row: SavedResumeRow) => {
+    setParseError("")
+    setFile(null)
+    setPastedText("")
+    session.setResumeData(row.resume)
+    session.setStatus("setup")
+    setStep(2)
+  }
 
   const handleParseResume = async () => {
     const text = pastedText.trim()
@@ -316,6 +360,80 @@ export default function SetupPage() {
           {/* ── Step 1: Upload ── */}
           {step === 1 && (
             <div className="flex flex-col gap-5">
+              {/* Saved resumes (signed-in) */}
+              {authStatus === "authenticated" && (
+                <div className="rounded-2xl border border-[rgba(55,50,47,0.1)] bg-white/90 p-4 flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[11px] uppercase tracking-[0.14em] text-[#8A827C] font-medium">
+                      Saved resumes
+                    </div>
+                    {loadingSaved && (
+                      <span className="text-[11px] text-[#8A827C]">Loading…</span>
+                    )}
+                  </div>
+
+                  {!loadingSaved && savedResumes.length === 0 && (
+                    <p className="text-[#8A827C] text-sm leading-relaxed">
+                      {authSession?.user?.name
+                        ? "No saved resume yet. Complete an interview once and it’ll show up here."
+                        : "Sign in to reuse a previously saved resume."}
+                    </p>
+                  )}
+
+                  {savedResumes.map((row) => (
+                    <div
+                      key={row.interviewId}
+                      className="rounded-xl border border-[rgba(55,50,47,0.12)] bg-[#F7F5F3]/80 p-3.5 flex flex-col gap-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-[#37322F] text-sm font-medium truncate">
+                            {row.resume.name}
+                          </div>
+                          <div className="text-[#8A827C] text-xs mt-0.5">
+                            Last used for {row.lastRole} ·{" "}
+                            {new Date(row.savedAt).toLocaleDateString()}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleUseSavedResume(row)}
+                          disabled={isLoading}
+                          className="flex-shrink-0 h-9 px-3.5 bg-[#37322F] rounded-xl text-white text-xs font-medium hover:bg-[#2A2520] transition-colors disabled:opacity-50"
+                        >
+                          Use this
+                        </button>
+                      </div>
+                      {row.resume.skills?.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {row.resume.skills.slice(0, 8).map((s) => (
+                            <span
+                              key={s}
+                              className="px-2 py-0.5 border border-[rgba(55,50,47,0.1)] bg-white text-[#605A57] text-[11px]"
+                            >
+                              {s}
+                            </span>
+                          ))}
+                          {row.resume.skills.length > 8 && (
+                            <span className="text-[#8A827C] text-[11px] self-center">
+                              +{row.resume.skills.length - 8}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {authStatus === "authenticated" && savedResumes.length > 0 && (
+                <div className="flex items-center gap-3">
+                  <div className="flex-1 h-px bg-[rgba(55,50,47,0.12)]" />
+                  <span className="text-[#8A827C] text-[11px] uppercase tracking-wider">or upload new</span>
+                  <div className="flex-1 h-px bg-[rgba(55,50,47,0.12)]" />
+                </div>
+              )}
+
               <div
                 onDrop={handleDrop}
                 onDragOver={(e) => {

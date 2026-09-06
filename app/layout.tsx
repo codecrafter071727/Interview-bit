@@ -8,41 +8,27 @@ const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
   display: "swap",
-  preload: true,
+  axes: ["opsz"],
 })
 
 const instrumentSerif = Instrument_Serif({
   subsets: ["latin"],
   variable: "--font-instrument-serif",
+  style: ["italic"],
   weight: ["400"],
   display: "swap",
-  preload: true,
 })
 
 export const metadata: Metadata = {
-  title: "InterviewAI — Ace Your Next Interview with AI",
+  title: "InterviewAI — Practice with AI Interviewers Built on Your Resume",
   description:
-    "Practice with an AI interviewer that adapts to your resume, asks real follow-up questions, and gives you a detailed performance report.",
-  generator: "v0.app",
+    "Adaptive AI interviewers that learn from your resume, ask dynamic follow-up questions, and give brutally honest feedback. Ace your next interview.",
 }
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${instrumentSerif.variable} antialiased`}>
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
-        />
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:wght@400&display=swap" />
-      </head>
-      <body className="font-sans antialiased">
+    <html lang="en" className={`${inter.variable} ${instrumentSerif.variable}`} style={{ background: "#000", color: "#fff" }}>
+      <body style={{ background: "#000", color: "#fff", margin: 0 }}>
         <AuthSessionProvider>{children}</AuthSessionProvider>
       </body>
     </html>

@@ -16,11 +16,31 @@ model User {
   email         String?   @unique
   emailVerified DateTime?
   image         String?
-  accounts      Account[]
-  sessions      Session[]
-  interviews    Interview[]
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+
+  // Public profile
+  username  String?  @unique
+  isPublic  Boolean  @default(false)
+  bio       String?
+  location  String?
+
+  // Denormalized aggregates — updated on every interview save (zero-join reads)
+  totalInterviews Int      @default(0)
+  avgScore        Float?
+  bestScore       Int?
+  currentStreak   Int      @default(0)
+  longestStreak   Int      @default(0)
+  lastInterviewAt DateTime?
+
+  accounts       Account[]
+  sessions       Session[]
+  interviews     Interview[]
+  dailyActivities DailyActivity[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isPublic, avgScore])   // leaderboard fast-path
+  @@index([isPublic, totalInterviews])
 }
 
 model Account {
@@ -60,23 +80,96 @@ model VerificationToken {
 // ── App models ───────────────────────────────────────────────────────────────
 
 model Interview {
-  id                   String   @id @default(cuid())
-  userId               String
-  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  targetRole           String
-  targetCompany        String?
-  interviewType        String
-  difficulty           String
-  status               String   @default("done")
+  id            String  @id @default(cuid())
+  userId        String
+  user          User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Setup metadata
+  targetRole    String
+  targetCompany String?
+  interviewType String   // Technical | Behavioral | HR | Mixed
+  difficulty    String   // Internship | Mid | Senior | Staff
+  status        String   @default("done")
+
+  // Timing
+  startedAt       DateTime?
+  completedAt     DateTime?
+  durationSeconds Int?        // completedAt - startedAt
+
+  // Aggregate scores (denormalized from reportJson at save time)
   overallScore         Int?
   hiringRecommendation String?
-  resumeJson           Json?
-  planJson             Json?
-  messagesJson         Json?
-  reportJson           Json?
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+
+  // Per-rubric scores — enables radar chart without JSON parsing
+  scoreRelevance     Float?  // 0-10
+  scoreDepth         Float?  // 0-10
+  scoreStructure     Float?  // 0-10
+  scoreCommunication Float?  // 0-10
+
+  // Session stats (extracted at save time)
+  totalQuestions    Int?
+  followUpCount     Int?       // total AI-generated follow-ups
+  avgAnswerWordCount Int?
+  isAbandoned       Boolean    @default(false)
+
+  // Raw JSON (kept for report page + backward compat)
+  resumeJson   Json?
+  planJson     Json?
+  messagesJson Json?
+  reportJson   Json?
+
+  questions InterviewQuestion[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([userId])
   @@index([userId, createdAt])
+  @@index([userId, overallScore])
+  @@index([userId, interviewType])
+  @@index([userId, difficulty])
+  @@index([userId, hiringRecommendation])
+}
+
+// Normalized per-question records — extracted from reportJson at save time
+model InterviewQuestion {
+  id          String   @id @default(cuid())
+  interviewId String
+  interview   Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+
+  questionIndex Int     // 0 = opening, 1..n = rounds, last = closing
+  questionType  String  // opening | behavioral | technical | hr | system_design | closing
+  topic         String?
+  questionText  String  @db.Text
+
+  isFollowUp       Boolean @default(false)
+  parentQuestionId String? // links follow-up to its parent question
+
+  // From per_question_feedback in report
+  score         Float?  // 0-10
+  answerWordCount Int?
+  answerSummary String? @db.Text
+  feedback      String? @db.Text
+  idealAnswer   String? @db.Text  // what_a_great_answer_looks_like
+
+  createdAt DateTime @default(now())
+
+  @@index([interviewId])
+  @@index([interviewId, questionType])
+  @@index([interviewId, score])
+}
+
+// One row per (user, date) — GitHub-style activity heatmap + streak engine
+model DailyActivity {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  date           DateTime // UTC midnight of the day
+  interviewCount Int      @default(1)
+  totalScore     Int      @default(0)  // sum for avg calculation
+  avgScore       Float?
+
+  @@unique([userId, date])
+  @@index([userId, date])
 }

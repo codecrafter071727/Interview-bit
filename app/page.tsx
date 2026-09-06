@@ -1,480 +1,894 @@
 "use client"
 
-import type React from "react"
-import { useState, useEffect, useRef } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
-import SmartSimpleBrilliant from "../components/smart-simple-brilliant"
-import YourWorkInSync from "../components/your-work-in-sync"
-import EffortlessIntegration from "../components/effortless-integration-updated"
-import NumbersThatSpeak from "../components/numbers-that-speak"
-import DocumentationSection from "../components/documentation-section"
-import TestimonialsSection from "../components/testimonials-section"
-import FAQSection from "../components/faq-section"
-import PricingSection from "../components/pricing-section"
-import CTASection from "../components/cta-section"
-import FooterSection from "../components/footer-section"
 
-// Reusable Badge Component
-function Badge({ icon, text }: { icon: React.ReactNode; text: string }) {
-  return (
-    <div className="px-[14px] py-[6px] bg-white shadow-[0px_0px_0px_4px_rgba(55,50,47,0.05)] overflow-hidden rounded-[90px] flex justify-start items-center gap-[8px] border border-[rgba(2,6,23,0.08)] shadow-xs">
-      <div className="w-[14px] h-[14px] relative overflow-hidden flex items-center justify-center">{icon}</div>
-      <div className="text-center flex justify-center flex-col text-[#37322F] text-xs font-medium leading-3 font-sans">
-        {text}
-      </div>
-    </div>
-  )
-}
+const CHECK = (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M20 6L9 17l-5-5" />
+  </svg>
+)
+const CSS = `
+  /* Flash-of-white prevention */
+  html,body{background:#000!important;color:#fff}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow-x:hidden}
+  a{color:inherit;text-decoration:none}
+  button{font-family:inherit;background:none;border:none;cursor:pointer;padding:0}
+  img,video{display:block}
 
-export default function LandingPage() {
-  const [activeCard, setActiveCard] = useState(0)
-  const [progress, setProgress] = useState(0)
-  const mountedRef = useRef(true)
-
-  useEffect(() => {
-    const progressInterval = setInterval(() => {
-      if (!mountedRef.current) return
-      setProgress((prev) => {
-        if (prev >= 100) {
-          if (mountedRef.current) {
-            setActiveCard((current) => (current + 1) % 3)
-          }
-          return 0
-        }
-        return prev + 2
-      })
-    }, 100)
-    return () => {
-      clearInterval(progressInterval)
-      mountedRef.current = false
-    }
-  }, [])
-
-  useEffect(() => {
-    return () => { mountedRef.current = false }
-  }, [])
-
-  const handleCardClick = (index: number) => {
-    if (!mountedRef.current) return
-    setActiveCard(index)
-    setProgress(0)
+  :root{
+    --bg:#000; --bg1:#06060a; --bg2:#080810;
+    --text:#fff; --muted:rgba(255,255,255,0.45); --subtle:rgba(255,255,255,0.22);
+    --border:rgba(255,255,255,0.08); --border-hi:rgba(255,255,255,0.14);
+    --accent:#6366f1; --accent2:#8b5cf6;
+    --font-ui:"Inter",system-ui,-apple-system,sans-serif;
+    --font-serif:"Instrument Serif","Times New Roman",serif;
   }
 
+  /* ── Grain ──────────────────────────────────────────────────────────── */
+  .lp-grain{
+    position:fixed;inset:-50%;width:200%;height:200%;
+    pointer-events:none;z-index:200;opacity:.028;
+    background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size:200px 200px;
+    animation:grain .45s steps(1) infinite;
+  }
+  @keyframes grain{
+    0%{transform:translate(0,0)}10%{transform:translate(-2%,-3%)}20%{transform:translate(3%,1%)}
+    30%{transform:translate(-1%,4%)}40%{transform:translate(2%,-2%)}50%{transform:translate(-3%,2%)}
+    60%{transform:translate(1%,-4%)}70%{transform:translate(4%,3%)}80%{transform:translate(-2%,1%)}
+    90%{transform:translate(3%,-1%)}
+  }
+
+  /* ── Sticky Navbar ───────────────────────────────────────────────────── */
+  .lp-nav{
+    position:fixed;top:0;left:0;right:0;z-index:100;
+    background:rgba(0,0,0,0.82);
+    backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+    border-bottom:1px solid rgba(255,255,255,0.07);
+  }
+  .lp-nav-inner{
+    max-width:1140px;margin:0 auto;
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+    padding:0 32px;height:60px;
+    font-family:var(--font-ui);
+  }
+  /* Logo */
+  .lp-logo{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:15px;font-weight:600;letter-spacing:-.03em;color:#fff;
+    flex-shrink:0;
+  }
+  .lp-logo-dot{font-weight:400;color:rgba(255,255,255,.55)}
+  /* Nav links */
+  .lp-nav-links{
+    display:flex;align-items:center;gap:2px;
+  }
+  .lp-nav-a{
+    display:inline-flex;align-items:center;height:36px;padding:0 14px;
+    font-size:13.5px;font-weight:400;letter-spacing:-.01em;
+    color:rgba(255,255,255,.6);border-radius:8px;
+    transition:color .2s,background .2s;
+  }
+  .lp-nav-a:hover{color:#fff;background:rgba(255,255,255,.07)}
+  /* CTA button */
+  .lp-nav-cta{
+    display:inline-flex;align-items:center;justify-content:center;
+    height:36px;padding:0 16px;border-radius:8px;
+    font-size:13.5px;font-weight:500;letter-spacing:-.02em;
+    background:#fff;color:#111;
+    box-shadow:0 0 0 1px rgba(255,255,255,.15),inset 0 1px 0 rgba(255,255,255,.9);
+    transition:background .2s,box-shadow .2s,transform .15s;
+    flex-shrink:0;
+  }
+  .lp-nav-cta:hover{
+    background:linear-gradient(180deg,#fff 0%,#e8eeff 100%);
+    box-shadow:0 0 20px rgba(150,180,255,.3),0 0 0 1px rgba(255,255,255,.2),inset 0 1px 0 #fff;
+    transform:translateY(-1px);
+  }
+  /* Burger */
+  .lp-burger{
+    display:none;width:38px;height:38px;
+    align-items:center;justify-content:center;flex-direction:column;gap:5px;
+    border-radius:8px;border:1px solid rgba(255,255,255,.12);
+    background:rgba(255,255,255,.05);
+  }
+  .lp-bar{display:block;width:16px;height:1.5px;background:#fff;border-radius:2px;transition:transform .22s,opacity .18s}
+
+  /* Mobile menu */
+  .lp-mobile-menu{
+    display:none;position:fixed;inset:0;top:60px;z-index:99;
+    background:rgba(0,0,0,.96);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+    flex-direction:column;align-items:center;justify-content:center;gap:10px;
+    opacity:0;pointer-events:none;transition:opacity .25s;
+  }
+  .lp-mobile-menu.open{opacity:1;pointer-events:all}
+  .lp-mobile-menu .lp-nav-a{font-size:22px;height:56px;width:240px;justify-content:center;border-radius:12px}
+  .lp-mobile-menu .lp-nav-cta{font-size:16px;height:52px;width:240px;margin-top:8px}
+
+  /* ── Hero (viewport-height section) ─────────────────────────────────── */
+  .lp-hero{
+    position:relative;min-height:100vh;min-height:100svh;
+    display:flex;flex-direction:column;justify-content:flex-end;
+    overflow:hidden;
+  }
+  .lp-video-bg{
+    position:absolute;inset:0;z-index:0;overflow:hidden;
+  }
+  .lp-video-bg video{width:100%;height:100%;object-fit:cover;object-position:center}
+  .lp-video-bg::after{
+    content:'';position:absolute;inset:0;
+    background:linear-gradient(180deg,rgba(0,0,0,.38) 0%,rgba(0,0,0,.1) 30%,rgba(0,0,0,.3) 62%,rgba(0,0,0,.88) 100%);
+  }
+  /* Hero copy — bottom-centered */
+  .lp-hero-body{
+    position:relative;z-index:1;
+    display:flex;flex-direction:column;align-items:center;text-align:center;
+    padding:0 24px 72px;
+    font-family:var(--font-ui);
+  }
+  /* Badge */
+  .lp-badge{
+    display:inline-flex;align-items:center;gap:7px;margin-bottom:20px;
+    padding:8px 14px;border-radius:6px;
+    background:linear-gradient(90deg,#6b6b6b 0%,#1e1e1e 55%,#080808 100%);
+    font-size:12px;font-weight:400;letter-spacing:-.005em;color:#e8e8e8;
+  }
+  .lp-badge-star{filter:drop-shadow(0 0 3px rgba(255,255,255,.5));flex-shrink:0}
+  /* H1 */
+  .lp-h1{
+    font-size:clamp(34px,5.5vw,62px);font-weight:500;
+    letter-spacing:-.045em;line-height:1.1;color:#fff;
+    font-family:var(--font-ui);margin:0;
+  }
+  .lp-hl{display:block;overflow:hidden;padding:.05em .1em .12em}
+  .lp-h1 em{
+    font-style:italic;font-family:var(--font-serif);
+    font-weight:400;font-size:1.07em;letter-spacing:-.03em;color:#9a9a9a;
+  }
+  .lp-lede{
+    max-width:460px;margin-top:18px;
+    color:rgba(255,255,255,.55);font-size:16px;line-height:1.58;
+    letter-spacing:-.015em;font-family:var(--font-ui);
+  }
+  .lp-hero-actions{
+    display:flex;flex-wrap:wrap;align-items:center;justify-content:center;
+    gap:10px;margin-top:28px;
+  }
+  /* Hero CTA solid */
+  .lp-btn-hero-solid{
+    position:relative;overflow:hidden;
+    display:inline-flex;align-items:center;justify-content:center;
+    height:46px;padding:0 22px;border-radius:8px;
+    font-size:14px;font-weight:500;letter-spacing:-.02em;
+    background:linear-gradient(180deg,#fff 0%,#e6e6e6 100%);
+    color:#111;border:1px solid #fff;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.9);
+    transition:box-shadow .3s,transform .15s;
+    font-family:var(--font-ui);
+  }
+  .lp-btn-hero-solid:hover{
+    box-shadow:inset 0 1px 0 #fff,0 0 24px rgba(180,210,255,.4),0 6px 16px rgba(255,255,255,.12);
+    transform:translateY(-1px);
+  }
+  /* Hero CTA ghost */
+  .lp-btn-hero-ghost{
+    display:inline-flex;align-items:center;justify-content:center;
+    height:46px;padding:0 22px;border-radius:8px;
+    font-size:14px;font-weight:400;letter-spacing:-.015em;
+    background:rgba(255,255,255,.08);
+    color:rgba(255,255,255,.85);
+    border:1px solid rgba(255,255,255,.2);
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    transition:background .25s,border-color .25s,color .25s;
+    font-family:var(--font-ui);
+  }
+  .lp-btn-hero-ghost:hover{
+    background:rgba(255,255,255,.14);
+    border-color:rgba(255,255,255,.38);color:#fff;
+  }
+
+  /* ── Hero stats strip ────────────────────────────────────────────────── */
+  .lp-hero-stats{
+    position:relative;z-index:1;
+    display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+    gap:20px;padding:0 clamp(20px,5vw,80px) clamp(24px,3vw,40px);
+    font-family:var(--font-ui);
+  }
+  .lp-hero-stat{
+    display:inline-flex;align-items:center;gap:12px;
+    font-size:13px;letter-spacing:-.01em;color:#c8c8c8;white-space:nowrap;
+  }
+
+  /* ── Section base ────────────────────────────────────────────────────── */
+  .lp-section{
+    position:relative;background:var(--bg);
+    padding:clamp(72px,9vw,120px) clamp(20px,5vw,48px);
+    font-family:var(--font-ui);
+  }
+  .lp-section-alt{background:var(--bg1)}
+  .lp-section-inner{max-width:1060px;margin:0 auto}
+  .lp-section-label{
+    display:inline-block;margin-bottom:14px;
+    font-size:11px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--accent2);
+  }
+  .lp-section-title{
+    font-size:clamp(28px,3.5vw,44px);font-weight:500;
+    letter-spacing:-.04em;line-height:1.12;color:#fff;margin-bottom:16px;
+    font-family:var(--font-ui);
+  }
+  .lp-section-title em{font-style:italic;font-family:var(--font-serif);color:rgba(255,255,255,.6)}
+  .lp-section-sub{
+    max-width:520px;font-size:16px;line-height:1.6;
+    letter-spacing:-.01em;color:var(--muted);
+  }
+  .lp-section-header{margin-bottom:clamp(40px,5vw,64px)}
+  .lp-section-header.center{text-align:center}
+  .lp-section-header.center .lp-section-sub{margin:0 auto}
+
+  /* ── Cards (reusable glass card) ─────────────────────────────────────── */
+  .lp-card{
+    background:rgba(255,255,255,.03);
+    border:1px solid var(--border);
+    border-radius:16px;padding:28px;
+    transition:background .25s,border-color .25s,transform .25s;
+  }
+  .lp-card:hover{
+    background:rgba(255,255,255,.055);
+    border-color:var(--border-hi);
+    transform:translateY(-2px);
+  }
+
+  /* ── How It Works ───────────────────────────────────────────────────── */
+  /* Outer track with dot connectors */
+  .lp-flow{
+    display:flex;flex-direction:column;gap:48px;
+  }
+  .lp-flow-track{
+    position:relative;display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:0;
+  }
+  .lp-flow-track::before{
+    content:'';
+    position:absolute;top:24px;left:12.5%;right:12.5%;
+    height:1px;
+    background:linear-gradient(90deg,transparent,rgba(99,102,241,.35) 20%,rgba(139,92,246,.5) 50%,rgba(99,102,241,.35) 80%,transparent);
+    pointer-events:none;
+  }
+  .lp-flow-dot-wrap{
+    display:flex;flex-direction:column;align-items:center;gap:0;
+  }
+  .lp-flow-dot{
+    width:48px;height:48px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-size:13px;font-weight:600;letter-spacing:-.01em;
+    color:#fff;position:relative;z-index:1;
+    background:linear-gradient(135deg,rgba(99,102,241,.9),rgba(139,92,246,.9));
+    box-shadow:0 0 0 1px rgba(99,102,241,.4),0 0 20px rgba(99,102,241,.3);
+    transition:box-shadow .3s,transform .3s;
+  }
+  /* Step cards — premium gradient-border glass */
+  .lp-step-cards{
+    display:grid;grid-template-columns:repeat(4,1fr);gap:16px;
+  }
+  .lp-step{
+    position:relative;overflow:hidden;
+    padding:28px 24px 26px;
+    border-radius:18px;
+    background:linear-gradient(150deg,rgba(14,14,22,1),rgba(8,8,14,1)) padding-box,
+               linear-gradient(135deg,rgba(99,102,241,.45) 0%,rgba(255,255,255,.07) 45%,rgba(139,92,246,.35) 100%) border-box;
+    border:1px solid transparent;
+    display:flex;flex-direction:column;gap:0;
+    transition:transform .28s cubic-bezier(.16,1,.3,1),box-shadow .28s;
+  }
+  .lp-step:hover{
+    transform:translateY(-4px);
+    box-shadow:0 20px 48px rgba(0,0,0,.55),0 0 0 1px rgba(99,102,241,.35),0 0 32px rgba(99,102,241,.12);
+  }
+  /* Ghost number watermark */
+  .lp-step-ghost{
+    position:absolute;top:-4px;right:10px;
+    font-size:82px;font-weight:700;letter-spacing:-.06em;line-height:1;
+    background:linear-gradient(180deg,rgba(99,102,241,.12),transparent);
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+    pointer-events:none;user-select:none;
+  }
+  .lp-step-icon-wrap{
+    width:44px;height:44px;border-radius:13px;
+    display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,rgba(99,102,241,.22),rgba(139,92,246,.14));
+    border:1px solid rgba(99,102,241,.28);
+    margin-bottom:18px;flex-shrink:0;
+    box-shadow:0 0 12px rgba(99,102,241,.15);
+  }
+  .lp-step-title{
+    font-size:15.5px;font-weight:600;letter-spacing:-.03em;color:#fff;
+    margin-bottom:10px;line-height:1.25;
+  }
+  .lp-step-desc{
+    font-size:13.5px;line-height:1.62;color:rgba(255,255,255,.42);letter-spacing:-.01em;
+  }
+
+  /* ── Features grid ──────────────────────────────────────────────────── */
+  .lp-features{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:14px;
+  }
+  .lp-feat{
+    padding:26px 24px;border-radius:18px;
+    background:linear-gradient(150deg,rgba(12,12,20,1),rgba(7,7,13,1)) padding-box,
+               linear-gradient(135deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,.04) 60%,rgba(99,102,241,.15) 100%) border-box;
+    border:1px solid transparent;
+    display:flex;flex-direction:column;gap:12px;
+    transition:transform .25s cubic-bezier(.16,1,.3,1),box-shadow .25s;
+  }
+  .lp-feat:hover{
+    transform:translateY(-3px);
+    box-shadow:0 16px 40px rgba(0,0,0,.4),0 0 0 1px rgba(99,102,241,.2);
+  }
+  .lp-feat-icon{
+    width:42px;height:42px;border-radius:11px;
+    display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,rgba(99,102,241,.2),rgba(139,92,246,.12));
+    border:1px solid rgba(99,102,241,.25);flex-shrink:0;
+    box-shadow:0 0 10px rgba(99,102,241,.12);
+  }
+  .lp-feat-title{font-size:15px;font-weight:600;letter-spacing:-.028em;color:#fff}
+  .lp-feat-desc{font-size:13.5px;line-height:1.6;color:rgba(255,255,255,.42);letter-spacing:-.01em}
+
+  /* ── Social proof strip ─────────────────────────────────────────────── */
+  .lp-proof-strip{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:1px;
+    background:var(--border);border-radius:16px;overflow:hidden;
+  }
+  .lp-proof-item{
+    background:rgba(255,255,255,.03);padding:36px 32px;text-align:center;
+    transition:background .2s;
+  }
+  .lp-proof-item:hover{background:rgba(255,255,255,.055)}
+  .lp-proof-num{
+    font-size:clamp(32px,3.5vw,48px);font-weight:600;
+    letter-spacing:-.04em;color:#fff;line-height:1;
+    background:linear-gradient(135deg,#fff 0%,rgba(255,255,255,.7) 100%);
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  }
+  .lp-proof-label{font-size:14px;color:var(--muted);margin-top:8px;letter-spacing:-.01em}
+
+  /* ── Pricing ─────────────────────────────────────────────────────────── */
+  .lp-pricing-grid{
+    display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:780px;margin:0 auto;
+  }
+  .lp-plan{
+    border:1px solid var(--border);border-radius:20px;padding:32px;
+    background:rgba(255,255,255,.03);display:flex;flex-direction:column;gap:0;
+    transition:border-color .25s;
+  }
+  .lp-plan:hover{border-color:var(--border-hi)}
+  .lp-plan-featured{
+    border-color:rgba(99,102,241,.5);
+    background:linear-gradient(160deg,rgba(99,102,241,.1) 0%,rgba(139,92,246,.06) 100%);
+    box-shadow:0 0 40px rgba(99,102,241,.12);
+  }
+  .lp-plan-featured:hover{border-color:rgba(99,102,241,.75)}
+  .lp-plan-label{font-size:11px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:12px}
+  .lp-plan-featured .lp-plan-label{color:var(--accent2)}
+  .lp-plan-price{
+    font-size:40px;font-weight:600;letter-spacing:-.04em;color:#fff;line-height:1;
+    margin-bottom:4px;
+  }
+  .lp-plan-price span{font-size:18px;font-weight:400;color:var(--muted);letter-spacing:0}
+  .lp-plan-desc{font-size:14px;color:var(--muted);margin-bottom:28px;line-height:1.5}
+  .lp-plan-divider{height:1px;background:var(--border);margin:0 0 24px}
+  .lp-plan-features{display:flex;flex-direction:column;gap:12px;margin-bottom:28px;flex:1}
+  .lp-plan-feat{
+    display:flex;align-items:flex-start;gap:10px;
+    font-size:13.5px;color:rgba(255,255,255,.75);letter-spacing:-.01em;
+  }
+  .lp-plan-feat svg{flex-shrink:0;color:#10b981;margin-top:1px}
+  .lp-plan-btn{
+    display:flex;align-items:center;justify-content:center;
+    height:44px;border-radius:10px;font-size:14px;font-weight:500;letter-spacing:-.02em;
+    border:1px solid var(--border-hi);color:rgba(255,255,255,.8);
+    background:rgba(255,255,255,.05);
+    transition:background .2s,border-color .2s,color .2s;
+    font-family:var(--font-ui);
+  }
+  .lp-plan-btn:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.3);color:#fff}
+  .lp-plan-btn-cta{
+    background:linear-gradient(180deg,#6366f1,#4f46e5);
+    border-color:transparent;color:#fff;
+    box-shadow:0 0 20px rgba(99,102,241,.35);
+  }
+  .lp-plan-btn-cta:hover{
+    background:linear-gradient(180deg,#818cf8,#6366f1);
+    box-shadow:0 0 28px rgba(99,102,241,.5);color:#fff;
+  }
+
+  /* ── FAQ ─────────────────────────────────────────────────────────────── */
+  .lp-faq-list{max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:0}
+  .lp-faq-item{border-bottom:1px solid var(--border)}
+  .lp-faq-item:first-child{border-top:1px solid var(--border)}
+  .lp-faq-q{
+    width:100%;display:flex;align-items:center;justify-content:space-between;
+    padding:20px 0;gap:16px;text-align:left;
+    font-size:15.5px;font-weight:500;letter-spacing:-.02em;color:#fff;
+    transition:color .2s;font-family:var(--font-ui);
+  }
+  .lp-faq-q:hover{color:rgba(255,255,255,.8)}
+  .lp-faq-icon{
+    flex-shrink:0;width:22px;height:22px;border-radius:50%;
+    border:1px solid var(--border-hi);
+    display:flex;align-items:center;justify-content:center;
+    color:rgba(255,255,255,.5);transition:transform .25s,border-color .2s,background .2s;
+  }
+  .lp-faq-item.open .lp-faq-icon{
+    transform:rotate(45deg);border-color:var(--accent);background:rgba(99,102,241,.15);color:var(--accent);
+  }
+  .lp-faq-a{
+    overflow:hidden;max-height:0;transition:max-height .3s ease,padding .3s ease;
+    font-size:14.5px;line-height:1.65;color:var(--muted);letter-spacing:-.01em;
+  }
+  .lp-faq-item.open .lp-faq-a{max-height:200px;padding-bottom:20px}
+
+  /* ── Final CTA ───────────────────────────────────────────────────────── */
+  .lp-cta-final{
+    text-align:center;
+    background:linear-gradient(180deg,#000 0%,#06041a 50%,#000 100%);
+  }
+  .lp-cta-glow{
+    display:inline-block;
+    background:linear-gradient(135deg,#6366f1,#8b5cf6);
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+    font-size:clamp(28px,3.5vw,44px);font-weight:600;letter-spacing:-.04em;
+  }
+  .lp-cta-sub{font-size:16px;color:var(--muted);max-width:420px;margin:12px auto 32px;line-height:1.6}
+  .lp-cta-actions{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px}
+
+  /* ── Footer ─────────────────────────────────────────────────────────── */
+  .lp-footer{
+    border-top:1px solid var(--border);
+    background:#000;padding:32px clamp(20px,5vw,48px);
+    display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;
+    font-size:13px;color:var(--subtle);font-family:var(--font-ui);
+  }
+  .lp-footer-links{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+  .lp-footer-link{color:var(--subtle);transition:color .2s}
+  .lp-footer-link:hover{color:rgba(255,255,255,.6)}
+
+  /* ── Animations ─────────────────────────────────────────────────────── */
+  .appear{opacity:1;animation-fill-mode:both;animation-timing-function:cubic-bezier(.16,1,.3,1);animation-delay:var(--d,0s)}
+  .appear.is-in{animation:none!important;opacity:1!important;transform:none!important;filter:none!important}
+  .fade-up{animation:fadeUp 1s cubic-bezier(.16,1,.3,1) var(--d,0s) both}
+  .fade-in{animation:fadeIn .8s ease var(--d,0s) both}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  .appear--scale{animation-name:aScale;animation-duration:1s}
+  .appear--mask{animation-name:aMask;animation-duration:1s}
+  .appear--pop{animation-name:aPop;animation-duration:1.05s}
+  .appear--soft{animation-name:aSoft;animation-duration:1.1s}
+  .appear--stat{animation-name:aStat;animation-duration:1s}
+  @keyframes aScale{from{opacity:0;transform:scale(.84)}to{opacity:1;transform:scale(1)}}
+  @keyframes aMask{from{opacity:0;transform:translateY(40%)}to{opacity:1;transform:translateY(0)}}
+  @keyframes aPop{0%{opacity:0;transform:scale(.9)}70%{transform:scale(1.03)}100%{opacity:1;transform:scale(1)}}
+  @keyframes aSoft{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes aStat{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+  .badge-star{animation:starSpin .9s cubic-bezier(.16,1,.3,1) .28s both}
+  .hero-em{animation:emIn 1.2s cubic-bezier(.16,1,.3,1) .7s both}
+  @keyframes starSpin{0%{transform:scale(.2) rotate(-50deg)}65%{transform:scale(1.2) rotate(8deg)}100%{transform:scale(1) rotate(0)}}
+  @keyframes emIn{from{opacity:.3;filter:blur(5px)}to{opacity:1;filter:blur(0)}}
+
+  @media(prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation:none!important;transition:none!important}
+    .appear,.hero-em,.badge-star{opacity:1!important;transform:none!important;filter:none!important}
+  }
+
+  /* ── Responsive ─────────────────────────────────────────────────────── */
+  @media(max-width:900px){
+    .lp-nav-links{display:none}
+    .lp-burger{display:flex}
+    .lp-mobile-menu{display:flex}
+    .lp-features{grid-template-columns:1fr 1fr}
+    .lp-proof-strip{grid-template-columns:1fr}
+    .lp-pricing-grid{grid-template-columns:1fr;max-width:420px}
+    .lp-steps-row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+    .lp-steps-arrow{display:none}
+    .lp-hero-stats{justify-content:center}
+  }
+  @media(max-width:600px){
+    .lp-features{grid-template-columns:1fr}
+    .lp-hero-actions{flex-direction:column;width:100%;max-width:320px}
+    .lp-btn-hero-solid,.lp-btn-hero-ghost{width:100%;justify-content:center}
+    .lp-steps-row{grid-template-columns:1fr}
+    .lp-hero-stat:last-child{display:none}
+    .lp-nav-inner{padding:0 18px}
+  }
+`
+
+/* ── Data ────────────────────────────────────────────────────────────────── */
+const STEP_ICONS = [
+  // Upload
+  <svg key="s1" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+    <polyline points="14 2 14 8 20 8"/>
+    <line x1="12" y1="12" x2="12" y2="18"/>
+    <polyline points="9 15 12 12 15 15"/>
+  </svg>,
+  // Target
+  <svg key="s2" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>
+  </svg>,
+  // Mic
+  <svg key="s3" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/>
+    <path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/>
+  </svg>,
+  // Chart
+  <svg key="s4" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/>
+    <line x1="6" y1="20" x2="6" y2="14"/><line x1="2" y1="20" x2="22" y2="20"/>
+  </svg>,
+]
+
+const STEPS = [
+  { n: "01", title: "Upload your resume",       desc: "Paste or upload your CV. The AI reads every project, skill, and experience you've listed." },
+  { n: "02", title: "Choose your interview",    desc: "Pick the role, target company, interview type (Technical / Behavioral / HR), and difficulty." },
+  { n: "03", title: "Talk to the AI",           desc: "Speak or type naturally. The AI follows up on your actual answers — just like a real interviewer." },
+  { n: "04", title: "Get your full report",     desc: "Per-question scores, ideal answers, rubric breakdown, hiring recommendation, and analytics." },
+]
+
+const FEATURES = [
+  { title: "Resume intelligence",  desc: "AI reads your resume and asks about YOUR actual projects, stack, and experience — not generic questions.",
+    icon: <svg key="f1" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a10 10 0 100 20 10 10 0 000-20z"/><path d="M12 8v4l3 3"/></svg> },
+  { title: "Voice-first interface", desc: "Speak naturally. Our Deepgram-powered engine handles accents, filler words, and pauses gracefully.",
+    icon: <svg key="f2" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg> },
+  { title: "Smart follow-ups",     desc: "Impressive answer? The AI probes deeper. Vague? It gently redirects — just like the best interviewers.",
+    icon: <svg key="f3" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> },
+  { title: "Deep analytics",       desc: "Score trend, radar chart, topic breakdown, activity heatmap, streak tracking, and 15+ more metrics.",
+    icon: <svg key="f4" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="2" y1="20" x2="22" y2="20"/></svg> },
+  { title: "Global leaderboard",   desc: "Compare scores against peers worldwide. Set your profile public and share your progress link.",
+    icon: <svg key="f5" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9H4a2 2 0 00-2 2v4a2 2 0 002 2h2"/><path d="M18 9h2a2 2 0 012 2v4a2 2 0 01-2 2h-2"/><path d="M8 6h8v13H8z"/><path d="M10 6V4h4v2"/></svg> },
+  { title: "All interview types",  desc: "Technical, Behavioral, HR, Mixed, System Design. Internship through Staff-level difficulty.",
+    icon: <svg key="f6" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/></svg> },
+]
+
+const FAQS = [
+  { q: "How does InterviewAI personalize questions for me?", a: "When you upload your resume, the AI parses your experience, projects, tech stack, and education. Every question in the interview references your actual background — not a generic template." },
+  { q: "What types of interviews can I practice?", a: "Technical (DSA + system design), Behavioral (STAR format), HR (culture fit, motivation, salary), and Mixed. Difficulty ranges from Internship to Staff-level." },
+  { q: "Can I use my voice during interviews?", a: "Yes. The interview page has a microphone button. Our Deepgram-powered speech engine transcribes your answers in real time with high accuracy." },
+  { q: "How is my score calculated?", a: "The AI evaluates each answer on relevance, depth, structure, and communication. You get a 0–10 per question and an overall 0–100 score with a hiring recommendation." },
+  { q: "Is my data private?", a: "Yes. Your resume and interview transcripts are never shared publicly unless you opt in to public profile and leaderboard. You can delete your data at any time." },
+  { q: "Do I need a credit card to start?", a: "No. The Free tier gives you 3 interviews per month with full AI feedback, no card required." },
+]
+
+/* ─────────────────────────────────────────────────────────────────────────── */
+export default function HomePage() {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [faqOpen, setFaqOpen] = useState<number | null>(null)
+
+  useEffect(() => {
+    /* animationend → .is-in */
+    document.querySelectorAll<HTMLElement>(".appear").forEach((el) =>
+      el.addEventListener("animationend", () => el.classList.add("is-in"), { once: true })
+    )
+
+    /* rAF fallback */
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const els = document.querySelectorAll<HTMLElement>(".appear")
+        const first = els[0]
+        if (first && !(first.getAnimations?.().some((a) => a.playState === "running" || a.playState === "finished"))) {
+          els.forEach((el) => el.classList.add("is-in"))
+        }
+      })
+    )
+
+    /* Close menu on resize */
+    const mq = window.matchMedia("(min-width: 901px)")
+    const onResize = () => { if (mq.matches) setMenuOpen(false) }
+    mq.addEventListener("change", onResize)
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuOpen(false) }
+    document.addEventListener("keydown", onKey)
+    return () => { mq.removeEventListener("change", onResize); document.removeEventListener("keydown", onKey) }
+  }, [])
+
+  useEffect(() => {
+    document.body.style.overflow = menuOpen ? "hidden" : ""
+  }, [menuOpen])
+
+  const d = (s: number) => ({ "--d": `${s}s` } as React.CSSProperties)
+
   return (
-    <div className="w-full min-h-screen relative bg-[#F7F5F3] overflow-x-hidden flex flex-col justify-start items-center">
-      <div className="relative flex flex-col justify-start items-center w-full">
-        <div className="w-full max-w-none px-4 sm:px-6 md:px-8 lg:px-0 lg:max-w-[1060px] lg:w-[1060px] relative flex flex-col justify-start items-start min-h-screen">
-          {/* Left vertical line */}
-          <div className="w-[1px] h-full absolute left-4 sm:left-6 md:left-8 lg:left-0 top-0 bg-[rgba(55,50,47,0.12)] shadow-[1px_0px_0px_white] z-0" />
-          {/* Right vertical line */}
-          <div className="w-[1px] h-full absolute right-4 sm:right-6 md:right-8 lg:right-0 top-0 bg-[rgba(55,50,47,0.12)] shadow-[1px_0px_0px_white] z-0" />
+    <>
+      <style dangerouslySetInnerHTML={{ __html: CSS }} />
+      <div className="lp-grain" aria-hidden />
 
-          <div className="self-stretch pt-[9px] overflow-hidden border-b border-[rgba(55,50,47,0.06)] flex flex-col justify-center items-center gap-4 sm:gap-6 md:gap-8 lg:gap-[66px] relative z-10">
-            {/* ── Navigation ── */}
-            <div className="w-full h-12 sm:h-14 md:h-16 lg:h-[84px] absolute left-0 top-0 flex justify-center items-center z-20 px-6 sm:px-8 md:px-12 lg:px-0">
-              <div className="w-full h-0 absolute left-0 top-6 sm:top-7 md:top-8 lg:top-[42px] border-t border-[rgba(55,50,47,0.12)] shadow-[0px_1px_0px_white]" />
-              <div className="w-full max-w-[calc(100%-32px)] sm:max-w-[calc(100%-48px)] md:max-w-[calc(100%-64px)] lg:max-w-[700px] lg:w-[700px] h-10 sm:h-11 md:h-12 py-1.5 sm:py-2 px-3 sm:px-4 md:px-4 pr-2 sm:pr-3 bg-[#F7F5F3] backdrop-blur-sm shadow-[0px_0px_0px_2px_white] overflow-hidden rounded-[50px] flex justify-between items-center relative z-30">
-                <div className="flex justify-center items-center">
-                  <div className="flex justify-start items-center">
-                    <div className="flex flex-col justify-center text-[#2F3037] text-sm sm:text-base md:text-lg lg:text-xl font-medium leading-5 font-sans">
-                      InterviewAI
-                    </div>
-                  </div>
-                  <div className="pl-3 sm:pl-4 md:pl-5 lg:pl-5 flex justify-start items-start hidden sm:flex flex-row gap-2 sm:gap-3 md:gap-4 lg:gap-4">
-                    {[
-                      { label: "How It Works", href: "#how-it-works" },
-                      { label: "Pricing", href: "#pricing" },
-                      { label: "Settings", href: "/settings" },
-                    ].map((link) => (
-                      <Link key={link.href} href={link.href}>
-                        <div className="flex flex-col justify-center text-[rgba(49,45,43,0.80)] text-xs md:text-[13px] font-medium leading-[14px] font-sans hover:text-[#37322F] transition-colors">
-                          {link.label}
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-                <div className="h-6 sm:h-7 md:h-8 flex justify-start items-start gap-2 sm:gap-3">
-                  <Link href="/setup">
-                    <div className="px-2 sm:px-3 md:px-[14px] py-1 sm:py-[6px] bg-[#37322F] shadow-[0px_1px_2px_rgba(55,50,47,0.12)] overflow-hidden rounded-full flex justify-center items-center hover:bg-[#2A2520] transition-colors cursor-pointer">
-                      <div className="flex flex-col justify-center text-white text-xs md:text-[13px] font-medium leading-5 font-sans">
-                        Start free
-                      </div>
-                    </div>
-                  </Link>
-                </div>
-              </div>
-            </div>
+      {/* ══ STICKY NAV ═════════════════════════════════════════════════════ */}
+      <header className="lp-nav">
+        <div className="lp-nav-inner">
+          {/* Logo */}
+          <Link href="/" className="lp-logo">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+              <g transform="rotate(-30 12 12)">
+                <circle cx="7.3" cy="3.2" r="1.45" />
+                <rect x="5.5" y="4.7" width="3.6" height="14.6" rx="1.8" />
+                <rect x="14.9" y="4.7" width="3.6" height="14.6" rx="1.8" />
+                <circle cx="16.7" cy="20.8" r="1.45" />
+              </g>
+            </svg>
+            Interview<span className="lp-logo-dot">.ai</span>
+          </Link>
 
-            {/* ── Hero Section ── */}
-            <div id="how-it-works" className="pt-16 sm:pt-20 md:pt-24 lg:pt-[216px] pb-8 sm:pb-12 md:pb-16 flex flex-col justify-start items-center px-2 sm:px-4 md:px-8 lg:px-0 w-full">
-              <div className="w-full max-w-[937px] lg:w-[937px] flex flex-col justify-center items-center gap-3 sm:gap-4 md:gap-5 lg:gap-6">
-                <div className="self-stretch rounded-[3px] flex flex-col justify-center items-center gap-4 sm:gap-5 md:gap-6 lg:gap-8">
-                  <div className="w-full max-w-[748.71px] lg:w-[748.71px] text-center flex justify-center flex-col text-[#37322F] text-[24px] xs:text-[28px] sm:text-[36px] md:text-[52px] lg:text-[80px] font-normal leading-[1.1] sm:leading-[1.15] md:leading-[1.2] lg:leading-24 font-serif px-2 sm:px-4 md:px-0">
-                    AI interviews that feel
-                    <br />
-                    genuinely real
-                  </div>
-                  <div className="w-full max-w-[506.08px] lg:w-[506.08px] text-center flex justify-center flex-col text-[rgba(55,50,47,0.80)] sm:text-lg md:text-xl leading-[1.4] sm:leading-[1.45] md:leading-[1.5] lg:leading-7 font-sans px-2 sm:px-4 md:px-0 lg:text-lg font-medium text-sm">
-                    Upload your resume, pick a role, and an AI interviewer
-                    <br className="hidden sm:block" />
-                    asks sharp questions, follows up intelligently, and scores you.
-                  </div>
-                </div>
-              </div>
+          {/* Desktop links */}
+          <nav className="lp-nav-links" aria-label="Primary">
+            <Link href="#how-it-works" className="lp-nav-a">How It Works</Link>
+            <Link href="#benefits"     className="lp-nav-a">Features</Link>
+            <Link href="#pricing"      className="lp-nav-a">Pricing</Link>
+            <Link href="#faqs"         className="lp-nav-a">FAQ</Link>
+            <Link href="/leaderboard"  className="lp-nav-a">Leaderboard</Link>
+            <Link href="/analytics"    className="lp-nav-a">Analytics</Link>
+          </nav>
 
-              <div className="w-full max-w-[497px] lg:w-[497px] flex flex-col justify-center items-center gap-6 sm:gap-8 md:gap-10 lg:gap-12 relative z-10 mt-6 sm:mt-8 md:mt-10 lg:mt-12">
-                <div className="backdrop-blur-[8.25px] flex justify-start items-center gap-4">
-                  <Link href="/setup">
-                    <div className="h-10 sm:h-11 md:h-12 px-6 sm:px-8 md:px-10 lg:px-12 py-2 sm:py-[6px] relative bg-[#37322F] shadow-[0px_0px_0px_2.5px_rgba(255,255,255,0.08)_inset] overflow-hidden rounded-full flex justify-center items-center cursor-pointer hover:bg-[#2A2520] transition-colors">
-                      <div className="w-20 sm:w-24 md:w-28 lg:w-44 h-[41px] absolute left-0 top-[-0.5px] bg-gradient-to-b from-[rgba(255,255,255,0)] to-[rgba(0,0,0,0.10)] mix-blend-multiply" />
-                      <div className="flex flex-col justify-center text-white text-sm sm:text-base md:text-[15px] font-medium leading-5 font-sans">
-                        Start for free
-                      </div>
-                    </div>
-                  </Link>
-                </div>
-              </div>
-
-              {/* Background pattern */}
-              <div className="absolute top-[232px] sm:top-[248px] md:top-[264px] lg:top-[320px] left-1/2 transform -translate-x-1/2 z-0 pointer-events-none">
-                <img
-                  src="/mask-group-pattern.svg"
-                  alt=""
-                  className="w-[936px] sm:w-[1404px] md:w-[2106px] lg:w-[2808px] h-auto opacity-30 sm:opacity-40 md:opacity-50 mix-blend-multiply"
-                  style={{ filter: "hue-rotate(15deg) saturate(0.7) brightness(1.2)" }}
-                />
-              </div>
-
-              {/* Hero Dashboard Preview */}
-              <div className="w-full max-w-[960px] lg:w-[960px] pt-2 sm:pt-4 pb-6 sm:pb-8 md:pb-10 px-2 sm:px-4 md:px-6 lg:px-11 flex flex-col justify-center items-center gap-2 relative z-5 my-8 sm:my-12 md:my-16 lg:my-16 mb-0 lg:pb-0">
-                <div className="w-full max-w-[960px] lg:w-[960px] h-[200px] sm:h-[280px] md:h-[450px] lg:h-[695.55px] bg-white shadow-[0px_0px_0px_0.9056603908538818px_rgba(0,0,0,0.08)] overflow-hidden rounded-[6px] sm:rounded-[8px] lg:rounded-[9.06px] flex flex-col justify-start items-start">
-                  <div className="self-stretch flex-1 flex justify-start items-start">
-                    <div className="w-full h-full flex items-center justify-center">
-                      <div className="relative w-full h-full overflow-hidden">
-                        {/* Interview session preview */}
-                        <div className={`absolute inset-0 transition-all duration-500 ease-in-out ${activeCard === 0 ? "opacity-100 scale-100 blur-0" : "opacity-0 scale-95 blur-sm"}`}>
-                          <InterviewPreview />
-                        </div>
-                        {/* Resume setup preview */}
-                        <div className={`absolute inset-0 transition-all duration-500 ease-in-out ${activeCard === 1 ? "opacity-100 scale-100 blur-0" : "opacity-0 scale-95 blur-sm"}`}>
-                          <ResumeSetupPreview />
-                        </div>
-                        {/* Report preview */}
-                        <div className={`absolute inset-0 transition-all duration-500 ease-in-out ${activeCard === 2 ? "opacity-100 scale-100 blur-0" : "opacity-0 scale-95 blur-sm"}`}>
-                          <ReportPreview />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* ── Feature Cards ── */}
-              <div className="self-stretch border-t border-[#E0DEDB] border-b border-[#E0DEDB] flex justify-center items-start">
-                <div className="w-4 sm:w-6 md:w-8 lg:w-12 self-stretch relative overflow-hidden">
-                  <div className="w-[120px] sm:w-[140px] md:w-[162px] left-[-40px] sm:left-[-50px] md:left-[-58px] top-[-120px] absolute flex flex-col justify-start items-start">
-                    {Array.from({ length: 50 }).map((_, i) => (
-                      <div key={i} className="self-stretch h-3 sm:h-4 rotate-[-45deg] origin-top-left outline outline-[0.5px] outline-[rgba(3,7,18,0.08)] outline-offset-[-0.25px]" />
-                    ))}
-                  </div>
-                </div>
-                <div className="flex-1 px-0 sm:px-2 md:px-0 flex flex-col md:flex-row justify-center items-stretch gap-0">
-                  <FeatureCard
-                    title="Upload your resume"
-                    description="AI parses your experience, projects, and skills to build a personalized interview plan tailored to your target role."
-                    isActive={activeCard === 0}
-                    progress={activeCard === 0 ? progress : 0}
-                    onClick={() => handleCardClick(0)}
-                  />
-                  <FeatureCard
-                    title="Face your AI interviewer"
-                    description="A lifelike avatar asks questions, listens to your voice answers, and follows up intelligently based on what you say."
-                    isActive={activeCard === 1}
-                    progress={activeCard === 1 ? progress : 0}
-                    onClick={() => handleCardClick(1)}
-                  />
-                  <FeatureCard
-                    title="Get your full report"
-                    description="Receive a detailed score, per-question feedback, hiring recommendation, and what an ideal answer looks like."
-                    isActive={activeCard === 2}
-                    progress={activeCard === 2 ? progress : 0}
-                    onClick={() => handleCardClick(2)}
-                  />
-                </div>
-                <div className="w-4 sm:w-6 md:w-8 lg:w-12 self-stretch relative overflow-hidden">
-                  <div className="w-[120px] sm:w-[140px] md:w-[162px] left-[-40px] sm:left-[-50px] md:left-[-58px] top-[-120px] absolute flex flex-col justify-start items-start">
-                    {Array.from({ length: 50 }).map((_, i) => (
-                      <div key={i} className="self-stretch h-3 sm:h-4 rotate-[-45deg] origin-top-left outline outline-[0.5px] outline-[rgba(3,7,18,0.08)] outline-offset-[-0.25px]" />
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-
-
-              {/* ── Bento Grid ── */}
-              <div id="how-it-works" className="w-full border-b border-[rgba(55,50,47,0.12)] flex flex-col justify-center items-center">
-                <div className="self-stretch px-4 sm:px-6 md:px-8 lg:px-0 lg:max-w-[1060px] lg:w-[1060px] py-8 sm:py-12 md:py-16 border-b border-[rgba(55,50,47,0.12)] flex justify-center items-center gap-6">
-                  <div className="w-full max-w-[616px] lg:w-[616px] px-4 sm:px-6 py-4 sm:py-5 overflow-hidden rounded-lg flex flex-col justify-start items-center gap-3 sm:gap-4">
-                    <Badge
-                      icon={
-                        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                          <rect x="1" y="1" width="4" height="4" stroke="#37322F" strokeWidth="1" fill="none" />
-                          <rect x="7" y="1" width="4" height="4" stroke="#37322F" strokeWidth="1" fill="none" />
-                          <rect x="1" y="7" width="4" height="4" stroke="#37322F" strokeWidth="1" fill="none" />
-                          <rect x="7" y="7" width="4" height="4" stroke="#37322F" strokeWidth="1" fill="none" />
-                        </svg>
-                      }
-                      text="How it works"
-                    />
-                    <div className="w-full max-w-[598.06px] lg:w-[598.06px] text-center flex justify-center flex-col text-[#49423D] text-xl sm:text-2xl md:text-3xl lg:text-5xl font-semibold leading-tight md:leading-[60px] font-sans tracking-tight">
-                      Everything you need to ace the interview
-                    </div>
-                    <div className="self-stretch text-center text-[#605A57] text-sm sm:text-base font-normal leading-6 sm:leading-7 font-sans">
-                      From resume upload to hiring decision,
-                      <br />
-                      InterviewAI handles the entire mock interview end to end.
-                    </div>
-                  </div>
-                </div>
-
-                <div className="self-stretch flex justify-center items-start">
-                  <div className="w-4 sm:w-6 md:w-8 lg:w-12 self-stretch relative overflow-hidden">
-                    <div className="w-[120px] sm:w-[140px] md:w-[162px] left-[-40px] sm:left-[-50px] md:left-[-58px] top-[-120px] absolute flex flex-col justify-start items-start">
-                      {Array.from({ length: 200 }).map((_, i) => (
-                        <div key={i} className="self-stretch h-3 sm:h-4 rotate-[-45deg] origin-top-left outline outline-[0.5px] outline-[rgba(3,7,18,0.08)] outline-offset-[-0.25px]" />
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-0 border-l border-r border-[rgba(55,50,47,0.12)]">
-                    <div className="border-b border-r-0 md:border-r border-[rgba(55,50,47,0.12)] p-4 sm:p-6 md:p-8 lg:p-12 flex flex-col justify-start items-start gap-4 sm:gap-6">
-                      <div className="flex flex-col gap-2">
-                        <h3 className="text-[#37322F] text-lg sm:text-xl font-semibold leading-tight font-sans">Resume analysis</h3>
-                        <p className="text-[#605A57] text-sm md:text-base font-normal leading-relaxed font-sans">
-                          Your resume is parsed client-side. Skills, experience, and projects become the foundation of your personalized question set.
-                        </p>
-                      </div>
-                      <div className="w-full h-[200px] sm:h-[250px] md:h-[300px] rounded-lg flex items-center justify-center overflow-hidden">
-                        <SmartSimpleBrilliant width="100%" height="100%" theme="light" className="scale-50 sm:scale-65 md:scale-75 lg:scale-90" />
-                      </div>
-                    </div>
-
-                    <div className="border-b border-[rgba(55,50,47,0.12)] p-4 sm:p-6 md:p-8 lg:p-12 flex flex-col justify-start items-start gap-4 sm:gap-6">
-                      <div className="flex flex-col gap-2">
-                        <h3 className="text-[#37322F] font-semibold leading-tight font-sans text-lg sm:text-xl">Smart follow-ups</h3>
-                        <p className="text-[#605A57] text-sm md:text-base font-normal leading-relaxed font-sans">
-                          If you mention something interesting, the interviewer digs deeper. If you're vague, it pushes back, just like a real interview.
-                        </p>
-                      </div>
-                      <div className="w-full h-[200px] sm:h-[250px] md:h-[300px] rounded-lg flex overflow-hidden text-right items-center justify-center">
-                        <YourWorkInSync width="400" height="250" theme="light" className="scale-60 sm:scale-75 md:scale-90" />
-                      </div>
-                    </div>
-
-                    <div className="border-r-0 md:border-r border-[rgba(55,50,47,0.12)] p-4 sm:p-6 md:p-8 lg:p-12 flex flex-col justify-start items-start gap-4 sm:gap-6 bg-transparent">
-                      <div className="flex flex-col gap-2">
-                        <h3 className="text-[#37322F] text-lg sm:text-xl font-semibold leading-tight font-sans">Multi-API engine</h3>
-                        <p className="text-[#605A57] text-sm md:text-base font-normal leading-relaxed font-sans">
-                          Groq LLaMA-70B is the primary model. Gemini is the fallback. If one rate-limits, the next takes over with zero interruption.
-                        </p>
-                      </div>
-                      <div className="w-full h-[200px] sm:h-[250px] md:h-[300px] rounded-lg flex overflow-hidden justify-center items-center relative bg-transparent">
-                        <div className="w-full h-full flex items-center justify-center bg-transparent">
-                          <EffortlessIntegration width={400} height={250} className="max-w-full max-h-full" />
-                        </div>
-                        <div className="absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-t from-[#F7F5F3] to-transparent pointer-events-none" />
-                      </div>
-                    </div>
-
-                    <div className="p-4 sm:p-6 md:p-8 lg:p-12 flex flex-col justify-start items-start gap-4 sm:gap-6">
-                      <div className="flex flex-col gap-2">
-                        <h3 className="text-[#37322F] text-lg sm:text-xl font-semibold leading-tight font-sans">Detailed scoring</h3>
-                        <p className="text-[#605A57] text-sm md:text-base font-normal leading-relaxed font-sans">
-                          Each answer is scored on relevance, depth, structure, and communication. You get a full report with a hiring recommendation.
-                        </p>
-                      </div>
-                      <div className="w-full h-[200px] sm:h-[250px] md:h-[300px] rounded-lg flex overflow-hidden items-center justify-center relative">
-                        <div className="absolute inset-0 flex items-center justify-center">
-                          <NumbersThatSpeak width="100%" height="100%" theme="light" className="w-full h-full object-contain" />
-                        </div>
-                        <div className="absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-t from-[#F7F5F3] to-transparent pointer-events-none" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="w-4 sm:w-6 md:w-8 lg:w-12 self-stretch relative overflow-hidden">
-                    <div className="w-[120px] sm:w-[140px] md:w-[162px] left-[-40px] sm:left-[-50px] md:left-[-58px] top-[-120px] absolute flex flex-col justify-start items-start">
-                      {Array.from({ length: 200 }).map((_, i) => (
-                        <div key={i} className="self-stretch h-3 sm:h-4 rotate-[-45deg] origin-top-left outline outline-[0.5px] outline-[rgba(3,7,18,0.08)] outline-offset-[-0.25px]" />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <DocumentationSection />
-              <div id="pricing"><PricingSection /></div>
-              <FAQSection />
-              <CTASection />
-              <FooterSection />
-            </div>
+          {/* Right side */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Link href="/setup" className="lp-nav-cta">Start for Free</Link>
+            <button
+              className="lp-burger"
+              onClick={() => setMenuOpen((o) => !o)}
+              aria-label={menuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={menuOpen}
+            >
+              <span className="lp-bar" style={{ transform: menuOpen ? "translateY(6.5px) rotate(45deg)" : undefined }} />
+              <span className="lp-bar" style={{ opacity: menuOpen ? 0 : 1 }} />
+              <span className="lp-bar" style={{ transform: menuOpen ? "translateY(-6.5px) rotate(-45deg)" : undefined }} />
+            </button>
           </div>
         </div>
-      </div>
-    </div>
-  )
-}
 
-// ─── Inline preview components ────────────────────────────────────────────────
+        {/* Mobile full-screen menu */}
+        <div className={`lp-mobile-menu${menuOpen ? " open" : ""}`} aria-hidden={!menuOpen}>
+          <Link href="#how-it-works" className="lp-nav-a" onClick={() => setMenuOpen(false)}>How It Works</Link>
+          <Link href="#benefits"     className="lp-nav-a" onClick={() => setMenuOpen(false)}>Features</Link>
+          <Link href="#pricing"      className="lp-nav-a" onClick={() => setMenuOpen(false)}>Pricing</Link>
+          <Link href="#faqs"         className="lp-nav-a" onClick={() => setMenuOpen(false)}>FAQ</Link>
+          <Link href="/leaderboard"  className="lp-nav-a" onClick={() => setMenuOpen(false)}>Leaderboard</Link>
+          <Link href="/setup" className="lp-nav-cta" style={{ width: 240, height: 52, fontSize: 16, borderRadius: 12 }} onClick={() => setMenuOpen(false)}>
+            Start for Free
+          </Link>
+        </div>
+      </header>
 
-function InterviewPreview() {
-  return (
-    <div className="w-full h-full bg-[#F7F5F3] flex">
-      <div className="w-2/5 bg-[#1A1815] flex flex-col items-center justify-center p-4 gap-4">
-        <div className="w-32 h-32 sm:w-48 sm:h-48 rounded-2xl overflow-hidden bg-[#37322F] flex items-center justify-center relative">
-          <div className="w-full h-full bg-gradient-to-b from-[#37322F] to-[#1A1815] flex items-center justify-center">
-            <div className="flex flex-col items-center gap-2">
-              <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                  <circle cx="12" cy="8" r="4" stroke="white" strokeWidth="2"/>
-                  <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" stroke="white" strokeWidth="2" strokeLinecap="round"/>
-                </svg>
-              </div>
-            </div>
-          </div>
-          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 bg-green-500 rounded-full flex items-center gap-1">
-            <div className="w-1 h-1 rounded-full bg-white animate-pulse"/>
-            <span className="text-white text-[9px] font-medium">Speaking</span>
-          </div>
+      {/* ══ HERO ════════════════════════════════════════════════════════════ */}
+      <section className="lp-hero" id="top">
+        {/* Video background */}
+        <div className="lp-video-bg" aria-hidden>
+          <video
+            autoPlay muted loop playsInline preload="auto"
+            src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260818_072341_50851634-bbc3-4c33-9acc-7647d4db44aa.mp4"
+          />
         </div>
-        <div className="text-white/60 text-xs text-center">AI Interviewer</div>
-        <div className="flex gap-1">
-          {[0,1,2,3,4].map(i => (
-            <div key={i} className="w-1 rounded-full bg-green-400 animate-pulse"
-              style={{ height: `${8 + Math.random() * 16}px`, animationDelay: `${i * 0.1}s` }}/>
-          ))}
-        </div>
-      </div>
-      <div className="flex-1 flex flex-col p-4 gap-3 overflow-hidden">
-        <div className="text-[10px] text-[#605A57] font-medium">Round 2 of 5 : Behavioral</div>
-        <div className="bg-[#37322F]/8 rounded-xl p-3">
-          <div className="text-[11px] text-[#37322F] font-medium mb-1">Interviewer</div>
-          <div className="text-[11px] text-[#605A57] leading-relaxed">
-            "Tell me about a time you had to optimize something for performance. Walk me through your approach."
-          </div>
-        </div>
-        <div className="bg-white border border-[rgba(55,50,47,0.12)] rounded-xl p-3 self-end max-w-[80%]">
-          <div className="text-[11px] text-[#605A57] leading-relaxed">
-            "At my last internship, I reduced a database query time from 3s to 200ms by adding composite indexes and caching..."
-          </div>
-        </div>
-        <div className="mt-auto flex gap-2">
-          <div className="flex-1 px-3 py-2 bg-[#37322F] rounded-full text-white text-[10px] text-center font-medium">Answer & Continue</div>
-          <div className="px-3 py-2 bg-white border border-[rgba(55,50,47,0.12)] rounded-full text-[#37322F] text-[10px] font-medium">Skip</div>
-        </div>
-      </div>
-    </div>
-  )
-}
 
-function ResumeSetupPreview() {
-  return (
-    <div className="w-full h-full bg-[#F7F5F3] flex items-center justify-center p-8">
-      <div className="w-full max-w-md bg-white rounded-2xl border border-[rgba(55,50,47,0.12)] shadow-sm p-6 flex flex-col gap-5">
-        <div>
-          <div className="text-[#37322F] text-base font-semibold mb-1">Upload your resume</div>
-          <div className="text-[#605A57] text-xs">We'll parse it and build your interview plan</div>
-        </div>
-        <div className="border-2 border-dashed border-[rgba(55,50,47,0.2)] rounded-xl p-6 flex flex-col items-center gap-2 bg-[#F7F5F3]">
-          <div className="w-10 h-10 rounded-full bg-[#37322F]/8 flex items-center justify-center">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" stroke="#37322F" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        {/* Copy — bottom-centered */}
+        <div className="lp-hero-body">
+          {/* Badge */}
+          <div className="lp-badge appear appear--pop" style={d(0.2)}>
+            <svg className="badge-star" width="17" height="19" viewBox="0 0 24 24" fill="white" aria-hidden>
+              <path d="M12 2.6C12.55 2.6 12.88 3.15 13.08 4.7c.62 4.7 1.52 5.6 6.22 6.22 1.55.2 2.1.53 2.1 1.08s-.55.88-2.1 1.08c-4.7.62-5.6 1.52-6.22 6.22-.2 1.55-.53 2.1-1.08 2.1s-.88-.55-1.08-2.1c-.62-4.7-1.52-5.6-6.22-6.22C3.15 12.88 2.6 12.55 2.6 12s.55-.88 2.1-1.08c4.7-.62 5.6-1.52 6.22-6.22C11.12 3.15 11.45 2.6 12 2.6Z" />
+            </svg>
+            AI Mock Interview Platform
           </div>
-          <div className="text-[#37322F] text-xs font-medium">Drop PDF or DOCX here</div>
-          <div className="text-[#605A57] text-[10px]">or paste text below</div>
-        </div>
-        <div className="flex gap-2 flex-wrap">
-          {["Technical", "Behavioral", "HR", "Mixed"].map(t => (
-            <div key={t} className={`px-3 py-1 rounded-full text-xs font-medium border ${t === "Mixed" ? "bg-[#37322F] text-white border-[#37322F]" : "border-[rgba(55,50,47,0.2)] text-[#605A57]"}`}>{t}</div>
-          ))}
-        </div>
-        <div className="h-9 bg-[#37322F] rounded-full flex items-center justify-center">
-          <div className="text-white text-xs font-medium">Generate Interview Plan →</div>
-        </div>
-      </div>
-    </div>
-  )
-}
 
-function ReportPreview() {
-  return (
-    <div className="w-full h-full bg-[#F7F5F3] flex items-center justify-center p-8">
-      <div className="w-full max-w-md bg-white rounded-2xl border border-[rgba(55,50,47,0.12)] shadow-sm p-6 flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="text-[#37322F] text-base font-semibold">Interview Report</div>
-            <div className="text-[#605A57] text-xs">Senior Software Engineer</div>
-          </div>
-          <div className="w-14 h-14 rounded-full bg-[#37322F]/8 flex flex-col items-center justify-center">
-            <div className="text-[#37322F] text-xl font-bold">74</div>
-            <div className="text-[#605A57] text-[9px]">/100</div>
+          {/* H1 */}
+          <h1 className="lp-h1">
+            <span className="lp-hl">
+              <span className="appear appear--mask" style={d(0.38)}>
+                Practice with <em className="hero-em">AI agents</em> trained on your
+              </span>
+            </span>
+            <span className="lp-hl">
+              <span className="appear appear--mask" style={d(0.56)}>
+                resume in minutes.
+              </span>
+            </span>
+          </h1>
+
+          <p className="lp-lede appear appear--soft" style={{ ...d(0.76), animationDuration: "1.25s" }}>
+            Adaptive AI interviewers that learn from your experience, ask dynamic follow-up questions, and give brutally honest, per-question feedback.
+          </p>
+
+          <div className="lp-hero-actions">
+            <Link href="/setup" className="lp-btn-hero-solid appear appear--scale" style={d(0.92)}>
+              Start Interview
+            </Link>
+            <Link href="#how-it-works" className="lp-btn-hero-ghost appear appear--soft" style={d(1.06)}>
+              See how it works
+            </Link>
           </div>
         </div>
-        <div className="px-3 py-1.5 bg-amber-50 border border-amber-200 rounded-full self-start">
-          <div className="text-amber-700 text-xs font-medium">Hire</div>
-        </div>
-        <div>
-          <div className="text-[#37322F] text-xs font-semibold mb-2">Per-question scores</div>
+
+        {/* Stats strip */}
+        <div className="lp-hero-stats">
           {[
-            { q: "Tell me about yourself", score: 8 },
-            { q: "System design: URL shortener", score: 7 },
-            { q: "Greatest technical challenge", score: 9 },
-          ].map((item, i) => (
-            <div key={i} className="flex items-center gap-2 mb-1.5">
-              <div className="flex-1 text-[10px] text-[#605A57] truncate">{item.q}</div>
-              <div className="flex items-center gap-1">
-                <div className="w-16 h-1.5 bg-[#F0EDE9] rounded-full overflow-hidden">
-                  <div className="h-full bg-[#37322F] rounded-full" style={{ width: `${item.score * 10}%` }}/>
-                </div>
-                <div className="text-[10px] text-[#37322F] font-medium w-4">{item.score}</div>
-              </div>
+            { icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><defs><linearGradient id="g1" x1="3" y1="2" x2="14" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stopColor="#fff" stopOpacity=".4"/><stop offset="100%" stopColor="#444" stopOpacity=".7"/></linearGradient><linearGradient id="g2" x1="3" y1="2" x2="14" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stopColor="#444" stopOpacity=".4"/><stop offset="100%" stopColor="#fff" stopOpacity=".7"/></linearGradient></defs><rect x="3.4" y="2.6" width="7.2" height="18.8" rx="3.6" fill="url(#g1)"/><rect x="13.4" y="2.6" width="7.2" height="18.8" rx="3.6" fill="url(#g2)"/></svg>, text: "4.2M+ interviews conducted" },
+            { icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="2.4" y="2.4" width="19.2" height="19.2" rx="6" fill="#fff"/><line x1="12" y1="7" x2="12" y2="14.5" stroke="#111" strokeWidth="1.8" strokeLinecap="round"/><polyline points="8.2,12.4 12,16.2 15.8,12.4" stroke="#111" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none"/></svg>, text: "92% feel more confident" },
+            { icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="4" fill="#6366f1" opacity=".8"/><circle cx="7" cy="10" r="3" fill="#8b5cf6" opacity=".6"/><circle cx="17" cy="10" r="3" fill="#a78bfa" opacity=".6"/><path d="M4 20c0-3.3 3.6-6 8-6s8 2.7 8 6" stroke="#6366f1" strokeWidth="1.5" fill="none"/></svg>, text: "180+ roles covered" },
+          ].map((s, i) => (
+            <div key={i} className="lp-hero-stat appear appear--stat" style={d(1.1 + i * 0.14)}>
+              {s.icon}
+              {s.text}
             </div>
           ))}
         </div>
-        <div className="flex gap-2">
-          <div className="flex-1 h-8 border border-[rgba(55,50,47,0.2)] rounded-full flex items-center justify-center">
-            <div className="text-[#37322F] text-[10px] font-medium">Download PDF</div>
-          </div>
-          <div className="flex-1 h-8 bg-[#37322F] rounded-full flex items-center justify-center">
-            <div className="text-white text-[10px] font-medium">Try Again</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
+      </section>
 
-// FeatureCard component
-function FeatureCard({
-  title, description, isActive, progress, onClick,
-}: {
-  title: string; description: string; isActive: boolean; progress: number; onClick: () => void
-}) {
-  return (
-    <div
-      className={`w-full md:flex-1 self-stretch px-6 py-5 overflow-hidden flex flex-col justify-start items-start gap-2 cursor-pointer relative border-b md:border-b-0 last:border-b-0 ${
-        isActive ? "bg-white shadow-[0px_0px_0px_0.75px_#E0DEDB_inset]" : "border-l-0 border-r-0 md:border border-[#E0DEDB]/80"
-      }`}
-      onClick={onClick}
-    >
-      {isActive && (
-        <div className="absolute top-0 left-0 w-full h-0.5 bg-[rgba(50,45,43,0.08)]">
-          <div className="h-full bg-[#322D2B] transition-all duration-100 ease-linear" style={{ width: `${progress}%` }} />
+      {/* ══ HOW IT WORKS ═══════════════════════════════════════════════════ */}
+      <section className="lp-section" id="how-it-works">
+        <div className="lp-section-inner">
+          <div className="lp-section-header center">
+            <div className="lp-section-label">Process</div>
+            <h2 className="lp-section-title">From resume to report<br/><em>in four steps</em></h2>
+            <p className="lp-section-sub">No setup, no templates. Upload your CV and you&apos;re interviewing in under 60 seconds.</p>
+          </div>
+
+          {/* Connecting dot track */}
+          <div className="lp-flow-track">
+            {["01","02","03","04"].map((n, i) => (
+              <div key={i} className="lp-flow-dot-wrap">
+                <div className="lp-flow-dot">{n}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Cards below the track */}
+          <div className="lp-step-cards" style={{ marginTop: 16 }}>
+            {STEPS.map((s, i) => (
+              <div key={i} className="lp-step fade-up" style={d(i * 0.1)}>
+                <div className="lp-step-ghost">{s.n}</div>
+                <div className="lp-step-icon-wrap">{STEP_ICONS[i]}</div>
+                <div className="lp-step-title">{s.title}</div>
+                <div className="lp-step-desc">{s.desc}</div>
+              </div>
+            ))}
+          </div>
         </div>
-      )}
-      <div className="self-stretch flex justify-center flex-col text-[#49423D] text-sm font-semibold leading-6 font-sans">{title}</div>
-      <div className="self-stretch text-[#605A57] text-[13px] font-normal leading-[22px] font-sans">{description}</div>
-    </div>
+      </section>
+
+      {/* ══ FEATURES ═══════════════════════════════════════════════════════ */}
+      <section className="lp-section lp-section-alt" id="benefits">
+        <div className="lp-section-inner">
+          <div className="lp-section-header">
+            <div className="lp-section-label">Features</div>
+            <h2 className="lp-section-title">Everything you need<br/>to <em>ace your next interview</em></h2>
+            <p className="lp-section-sub">Built from the ground up to simulate real interview dynamics, not just Q&amp;A flashcards.</p>
+          </div>
+          <div className="lp-features">
+            {FEATURES.map((f, i) => (
+              <div key={i} className="lp-feat fade-up" style={d(i * 0.08)}>
+                <div className="lp-feat-icon">{f.icon}</div>
+                <div className="lp-feat-title">{f.title}</div>
+                <div className="lp-feat-desc">{f.desc}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ══ PROOF ══════════════════════════════════════════════════════════ */}
+      <section className="lp-section" style={{ paddingTop: "clamp(48px,6vw,80px)", paddingBottom: "clamp(48px,6vw,80px)" }}>
+        <div className="lp-section-inner">
+          <div className="lp-proof-strip">
+            {[
+              { num: "4.2M+", label: "Mock interviews completed" },
+              { num: "92%",   label: "Report feeling more confident after 5 sessions" },
+              { num: "180+",  label: "Roles and companies practiced" },
+            ].map((p, i) => (
+              <div key={i} className="lp-proof-item fade-up" style={d(i * 0.1)}>
+                <div className="lp-proof-num">{p.num}</div>
+                <div className="lp-proof-label">{p.label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ══ PRICING ════════════════════════════════════════════════════════ */}
+      <section className="lp-section lp-section-alt" id="pricing">
+        <div className="lp-section-inner">
+          <div className="lp-section-header center">
+            <div className="lp-section-label">Pricing</div>
+            <h2 className="lp-section-title">Simple, <em>honest</em> pricing</h2>
+            <p className="lp-section-sub">Start free. No credit card. No catch.</p>
+          </div>
+          <div className="lp-pricing-grid">
+            {/* Free */}
+            <div className="lp-plan">
+              <div className="lp-plan-label">Free</div>
+              <div className="lp-plan-price">$0<span>/month</span></div>
+              <div className="lp-plan-desc">Get started immediately, no card required.</div>
+              <div className="lp-plan-divider" />
+              <div className="lp-plan-features">
+                {["3 interviews per month", "Full AI feedback & per-question scores", "Leaderboard access", "Public profile & share link", "Basic analytics"].map((f) => (
+                  <div key={f} className="lp-plan-feat">{CHECK} {f}</div>
+                ))}
+              </div>
+              <Link href="/setup" className="lp-plan-btn">Start for free →</Link>
+            </div>
+
+            {/* Pro */}
+            <div className="lp-plan lp-plan-featured">
+              <div className="lp-plan-label">Pro <span style={{ fontSize: 10, background: "rgba(99,102,241,.3)", color: "#a5b4fc", padding: "2px 8px", borderRadius: 20, letterSpacing: ".08em", marginLeft: 6 }}>COMING SOON</span></div>
+              <div className="lp-plan-price">$12<span>/month</span></div>
+              <div className="lp-plan-desc">Everything you need to land your dream offer.</div>
+              <div className="lp-plan-divider" />
+              <div className="lp-plan-features">
+                {["Unlimited interviews", "All interview types & difficulties", "Deep analytics dashboard", "Score trend, radar chart, heatmap", "Streak & improvement tracking", "Priority AI (faster responses)", "PDF report export"].map((f) => (
+                  <div key={f} className="lp-plan-feat">{CHECK} {f}</div>
+                ))}
+              </div>
+              <Link href="/setup" className="lp-plan-btn lp-plan-btn-cta">Join waitlist →</Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ══ FAQ ════════════════════════════════════════════════════════════ */}
+      <section className="lp-section" id="faqs">
+        <div className="lp-section-inner">
+          <div className="lp-section-header center">
+            <div className="lp-section-label">FAQ</div>
+            <h2 className="lp-section-title">Questions? <em>Answered.</em></h2>
+          </div>
+          <div className="lp-faq-list">
+            {FAQS.map((f, i) => (
+              <div key={i} className={`lp-faq-item${faqOpen === i ? " open" : ""}`}>
+                <button className="lp-faq-q" onClick={() => setFaqOpen(faqOpen === i ? null : i)}>
+                  {f.q}
+                  <span className="lp-faq-icon">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  </span>
+                </button>
+                <div className="lp-faq-a">{f.a}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ══ FINAL CTA ══════════════════════════════════════════════════════ */}
+      <section className="lp-section lp-cta-final" id="start">
+        <div className="lp-section-inner">
+          <p className="lp-section-label" style={{ textAlign: "center" }}>Ready?</p>
+          <h2 className="lp-cta-glow">Your next offer starts here.</h2>
+          <p className="lp-cta-sub">Join thousands of candidates who practice smarter and walk into interviews with confidence.</p>
+          <div className="lp-cta-actions">
+            <Link href="/setup" className="lp-btn-hero-solid">Start Interview — it&apos;s free</Link>
+            <Link href="/leaderboard" className="lp-btn-hero-ghost">View leaderboard</Link>
+          </div>
+        </div>
+      </section>
+
+      {/* ══ FOOTER ═════════════════════════════════════════════════════════ */}
+      <footer className="lp-footer">
+        <div className="lp-logo" style={{ fontSize: 14 }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+            <g transform="rotate(-30 12 12)">
+              <circle cx="7.3" cy="3.2" r="1.45"/><rect x="5.5" y="4.7" width="3.6" height="14.6" rx="1.8"/>
+              <rect x="14.9" y="4.7" width="3.6" height="14.6" rx="1.8"/><circle cx="16.7" cy="20.8" r="1.45"/>
+            </g>
+          </svg>
+          Interview<span className="lp-logo-dot">.ai</span>
+        </div>
+        <div className="lp-footer-links">
+          <Link href="#how-it-works" className="lp-footer-link">How it works</Link>
+          <Link href="#pricing"      className="lp-footer-link">Pricing</Link>
+          <Link href="/leaderboard"  className="lp-footer-link">Leaderboard</Link>
+          <Link href="/analytics"    className="lp-footer-link">Analytics</Link>
+          <Link href="/settings"     className="lp-footer-link">Settings</Link>
+        </div>
+        <div>© {new Date().getFullYear()} InterviewAI</div>
+      </footer>
+    </>
   )
 }

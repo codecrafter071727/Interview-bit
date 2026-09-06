@@ -1,14 +1,61 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
+import { useSession } from "next-auth/react"
 import { useSettingsStore } from "../../lib/store"
 
 export default function SettingsPage() {
+  const { data: session } = useSession()
   const { groqKeys, geminiKeys, deepgramKey, inputMode, setGroqKeys, setGeminiKeys, setDeepgramKey, setInputMode } = useSettingsStore()
 
   const [validating, setValidating] = useState<string | null>(null)
   const [validationResults, setValidationResults] = useState<Record<string, "valid" | "invalid" | "pending">>({})
+
+  // Public profile state
+  const [isPublic, setIsPublic] = useState(false)
+  const [username, setUsername] = useState("")
+  const [profileSaving, setProfileSaving] = useState(false)
+  const [profileMsg, setProfileMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null)
+  const [profileLoaded, setProfileLoaded] = useState(false)
+
+  useEffect(() => {
+    if (!session) return
+    ;(async () => {
+      try {
+        const res = await fetch("/api/me")
+        if (res.ok) {
+          const data = await res.json()
+          setIsPublic(data.isPublic ?? false)
+          setUsername(data.username ?? "")
+        }
+      } catch {
+        // ignore
+      } finally {
+        setProfileLoaded(true)
+      }
+    })()
+  }, [session])
+
+  const saveProfile = async () => {
+    setProfileSaving(true)
+    setProfileMsg(null)
+    try {
+      const res = await fetch("/api/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isPublic, username: username.trim() || null }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json?.error || "Failed to save")
+      setProfileMsg({ type: "ok", text: "Saved!" })
+      setTimeout(() => setProfileMsg(null), 3000)
+    } catch (err) {
+      setProfileMsg({ type: "err", text: (err as Error).message })
+    } finally {
+      setProfileSaving(false)
+    }
+  }
 
   const updateGroqKey = (i: number, val: string) => {
     const next = [...groqKeys]
@@ -209,6 +256,76 @@ export default function SettingsPage() {
               ))}
             </div>
           </SettingsCard>
+
+          {/* ── Public Profile ── */}
+          {session && (
+            <SettingsCard
+              title="Public Profile & Leaderboard"
+              description="Opt in to make your scores visible publicly. Your resume data and interview messages are never shared — only your scores, roles, and stats."
+            >
+              {!profileLoaded ? (
+                <div className="h-8 flex items-center">
+                  <div className="w-5 h-5 border border-[rgba(55,50,47,0.3)] border-t-[#37322F] rounded-full animate-spin" />
+                </div>
+              ) : (
+                <div className="flex flex-col gap-4">
+                  {/* Toggle */}
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-[#37322F] text-sm font-medium">Show on leaderboard</div>
+                      <div className="text-[#8A827C] text-xs mt-0.5">Appear on <Link href="/leaderboard" className="underline hover:text-[#37322F]">the public leaderboard</Link> and get a shareable profile URL</div>
+                    </div>
+                    <button
+                      id="public-profile-toggle"
+                      onClick={() => setIsPublic((v) => !v)}
+                      className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${isPublic ? "bg-[#37322F]" : "bg-[rgba(55,50,47,0.15)]"}`}
+                    >
+                      <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${isPublic ? "translate-x-5" : "translate-x-0"}`} />
+                    </button>
+                  </div>
+
+                  {/* Username */}
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[#37322F] text-xs font-medium">Username <span className="text-[#C5BDB9]">(optional)</span></label>
+                    <input
+                      id="username-input"
+                      type="text"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 24))}
+                      placeholder="e.g. vishupratap"
+                      className="w-full px-4 py-2.5 rounded-xl border border-[rgba(55,50,47,0.15)] bg-[#F7F5F3] text-[#37322F] text-sm font-sans placeholder-[#C5BDB9] focus:outline-none focus:border-[#37322F]"
+                    />
+                    <div className="text-[#C5BDB9] text-[11px]">
+                      3–24 chars · lowercase letters, numbers, hyphens · Profile URL:{" "}
+                      <span className="font-mono">/u/{session?.user?.id?.slice(0, 8)}…</span>
+                    </div>
+                  </div>
+
+                  {/* Save */}
+                  <div className="flex items-center gap-3">
+                    <button
+                      id="save-profile-btn"
+                      onClick={saveProfile}
+                      disabled={profileSaving}
+                      className="px-5 py-2 bg-[#37322F] rounded-xl text-white text-sm font-medium hover:bg-[#2A2520] transition-colors disabled:opacity-50"
+                    >
+                      {profileSaving ? "Saving…" : "Save profile settings"}
+                    </button>
+                    {profileMsg && (
+                      <span className={`text-sm ${profileMsg.type === "ok" ? "text-green-600" : "text-red-500"}`}>{profileMsg.text}</span>
+                    )}
+                  </div>
+
+                  {isPublic && (
+                    <div className="flex items-center gap-2 text-[#605A57] text-xs">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
+                      Public profile: <Link href={`/u/${session?.user?.id}`} target="_blank" className="underline hover:text-[#37322F] font-medium">/u/{session?.user?.id}</Link>
+                    </div>
+                  )}
+                </div>
+              )}
+            </SettingsCard>
+          )}
 
           {/* Provider note */}
           <div className="text-[#C5BDB9] text-xs font-sans leading-relaxed text-center">
