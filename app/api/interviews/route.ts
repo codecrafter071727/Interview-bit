@@ -127,7 +127,20 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json()
-    const { targetRole, targetCompany, interviewType, difficulty, resume, plan, messages, report, startedAt } = body
+    const {
+      targetRole,
+      targetCompany,
+      interviewType,
+      difficulty,
+      persona,
+      resume,
+      plan,
+      messages,
+      report,
+      startedAt,
+      followUpCount: followUpCountBody,
+      turnScores,
+    } = body
 
     if (!targetRole || !interviewType || !difficulty) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
@@ -136,30 +149,51 @@ export async function POST(req: Request) {
     const userId = session.user.id
     const now = new Date()
 
+    // Merge live turn scores into report blob so report page can reload them
+    const reportToStore =
+      report && typeof report === "object"
+        ? {
+            ...report,
+            ...(Array.isArray(turnScores) && turnScores.length > 0
+              ? { turn_scores: turnScores }
+              : {}),
+            ...(persona ? { persona } : {}),
+          }
+        : report ?? (Array.isArray(turnScores) && turnScores.length > 0
+            ? { turn_scores: turnScores, persona }
+            : null)
+
+    const planToStore =
+      plan && typeof plan === "object"
+        ? { ...plan, ...(persona ? { persona } : {}) }
+        : plan
+
     // ── Extract scalars from report JSON ─────────────────────────────────────
     const overallScore =
-      typeof report?.overall_score === "number" ? Math.round(report.overall_score) : null
+      typeof reportToStore?.overall_score === "number"
+        ? Math.round(reportToStore.overall_score)
+        : null
     const hiringRecommendation =
-      typeof report?.hiring_recommendation === "string" ? report.hiring_recommendation : null
+      typeof reportToStore?.hiring_recommendation === "string"
+        ? reportToStore.hiring_recommendation
+        : null
 
-    // Per-rubric scores: derived from per_question_feedback averages by category
-    // The prompts generate per-question scores (0-10); we bucket them by round type
+    // Per-rubric scores: prefer live rubric_averages, else derive from per_question
     const perQFeedback: Array<{
       question: string
       answer_summary: string
       score: number
       feedback: string
       what_a_great_answer_looks_like: string
-    }> = Array.isArray(report?.per_question_feedback) ? report.per_question_feedback : []
+    }> = Array.isArray(reportToStore?.per_question_feedback)
+      ? reportToStore.per_question_feedback
+      : []
 
-    // Map plan rounds to types for rubric bucketing
     const planRounds: Array<{ type: string; topic?: string; primary_question?: string }> =
-      Array.isArray(plan?.rounds) ? plan.rounds : []
+      Array.isArray(planToStore?.rounds) ? planToStore.rounds : []
 
-    // Infer rubric scores from per-question scores + plan round types
     const byType: Record<string, number[]> = {}
     perQFeedback.forEach((qf, idx) => {
-      // idx 0 = opening, 1..n = rounds, last = closing
       let type = "hr"
       if (idx === 0) type = "opening"
       else if (idx === perQFeedback.length - 1) type = "closing"
@@ -174,18 +208,28 @@ export async function POST(req: Request) {
     const avg = (arr: number[]) =>
       arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null
 
-    // Map to our 4 rubric axes (rough approximation from types)
     const techScores = [...(byType["technical"] ?? []), ...(byType["system_design"] ?? [])]
     const behavScores = [...(byType["behavioral"] ?? []), ...(byType["opening"] ?? [])]
     const hrScores = [...(byType["hr"] ?? []), ...(byType["closing"] ?? [])]
 
-    const scoreDepth = avg(techScores)
-    const scoreCommunication = avg([...behavScores, ...hrScores])
-    // Relevance + structure: use overall score normalised to 0-10 as a proxy when not enough data
+    const liveRubric = reportToStore?.rubric_averages as
+      | { communication?: number; depth?: number; structure?: number }
+      | undefined
+
     const scoreFallback = overallScore != null ? overallScore / 10 : null
-    const scoreRelevance = avg(perQFeedback.map((q) => q.score)) ?? scoreFallback
+    const scoreDepth =
+      typeof liveRubric?.depth === "number" ? liveRubric.depth : avg(techScores)
+    const scoreCommunication =
+      typeof liveRubric?.communication === "number"
+        ? liveRubric.communication
+        : avg([...behavScores, ...hrScores])
     const scoreStructure =
-      perQFeedback.length > 0 ? avg(perQFeedback.map((q) => q.score)) : scoreFallback
+      typeof liveRubric?.structure === "number"
+        ? liveRubric.structure
+        : perQFeedback.length > 0
+          ? avg(perQFeedback.map((q) => q.score))
+          : scoreFallback
+    const scoreRelevance = avg(perQFeedback.map((q) => q.score)) ?? scoreFallback
 
     // ── Session stats ─────────────────────────────────────────────────────────
     const candidateMessages: Array<{ role: string; content: string }> = Array.isArray(messages)
@@ -200,15 +244,22 @@ export async function POST(req: Request) {
           )
         : null
 
-    const followUpCount = Array.isArray(messages)
-      ? messages.filter((m: { role: string; isFollowUp?: boolean }) => m.isFollowUp).length
+    const followUpCount =
+      typeof followUpCountBody === "number" && Number.isFinite(followUpCountBody)
+        ? Math.max(0, Math.round(followUpCountBody))
+        : Array.isArray(turnScores)
+          ? Math.max(0, turnScores.length - (planRounds.length + 2))
+          : null
+
+    const startedDate = startedAt
+      ? new Date(typeof startedAt === "number" ? startedAt : startedAt)
       : null
-
-    const startedDate = startedAt ? new Date(startedAt) : null
     const durationSeconds =
-      startedDate ? Math.round((now.getTime() - startedDate.getTime()) / 1000) : null
+      startedDate && !Number.isNaN(startedDate.getTime())
+        ? Math.max(0, Math.round((now.getTime() - startedDate.getTime()) / 1000))
+        : null
 
-    const totalQuestions = perQFeedback.length || null
+    const totalQuestions = perQFeedback.length || (Array.isArray(turnScores) ? turnScores.length : null)
 
     // ── Run everything in a single transaction ────────────────────────────────
     const result = await prisma.$transaction(async (tx) => {
@@ -231,12 +282,12 @@ export async function POST(req: Request) {
           followUpCount,
           avgAnswerWordCount,
           durationSeconds,
-          startedAt: startedDate,
+          startedAt: startedDate && !Number.isNaN(startedDate.getTime()) ? startedDate : null,
           completedAt: now,
           resumeJson: resume ?? undefined,
-          planJson: plan ?? undefined,
+          planJson: planToStore ?? undefined,
           messagesJson: messages ?? undefined,
-          reportJson: report ?? undefined,
+          reportJson: reportToStore ?? undefined,
         },
         select: { id: true },
       })
@@ -251,11 +302,11 @@ export async function POST(req: Request) {
           if (idx === 0) {
             questionType = "opening"
             topic = "Introduction"
-            questionText = plan?.opening ?? qf.question
+            questionText = planToStore?.opening ?? qf.question
           } else if (idx === perQFeedback.length - 1) {
             questionType = "closing"
             topic = "Closing"
-            questionText = plan?.closing ?? qf.question
+            questionText = planToStore?.closing ?? qf.question
           } else {
             const roundIdx = idx - 1
             const round = planRounds[roundIdx]
@@ -263,6 +314,7 @@ export async function POST(req: Request) {
             topic = round?.topic ?? null
           }
 
+          const matchedAnswer = candidateMessages[idx]?.content
           return {
             interviewId: interview.id,
             questionIndex: idx,
@@ -270,6 +322,7 @@ export async function POST(req: Request) {
             topic,
             questionText: String(questionText).slice(0, 2000),
             score: typeof qf.score === "number" ? qf.score : null,
+            answerWordCount: matchedAnswer ? wordCount(matchedAnswer) : null,
             answerSummary: qf.answer_summary?.slice(0, 500) ?? null,
             feedback: qf.feedback?.slice(0, 2000) ?? null,
             idealAnswer: qf.what_a_great_answer_looks_like?.slice(0, 2000) ?? null,
@@ -277,6 +330,34 @@ export async function POST(req: Request) {
         })
 
         await tx.interviewQuestion.createMany({ data: questionRows })
+      } else if (Array.isArray(turnScores) && turnScores.length > 0) {
+        // Fallback: persist live turn scores as question rows when report lacked per_question
+        await tx.interviewQuestion.createMany({
+          data: turnScores.map(
+            (
+              ts: {
+                turnIndex?: number
+                phase?: string
+                question?: string
+                answerExcerpt?: string
+                overall?: number
+                evidenceQuote?: string
+              },
+              idx: number
+            ) => ({
+              interviewId: interview.id,
+              questionIndex: typeof ts.turnIndex === "number" ? ts.turnIndex : idx,
+              questionType: ts.phase ?? "rounds",
+              topic: null,
+              questionText: String(ts.question ?? "Turn").slice(0, 2000),
+              score: typeof ts.overall === "number" ? ts.overall : null,
+              answerWordCount: ts.answerExcerpt ? wordCount(ts.answerExcerpt) : null,
+              answerSummary: ts.answerExcerpt?.slice(0, 500) ?? null,
+              feedback: null,
+              idealAnswer: null,
+            })
+          ),
+        })
       }
 
       // 3. Upsert DailyActivity

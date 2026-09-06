@@ -16,6 +16,9 @@ export async function saveCompletedInterview(payload: {
   plan: (InterviewPlan & { persona?: string }) | null
   messages: Message[]
   report: EvaluationReport | null
+  startedAt?: number | null
+  followUpCount?: number
+  turnScores?: unknown[]
 }): Promise<string | null> {
   try {
     const res = await fetch("/api/interviews", {

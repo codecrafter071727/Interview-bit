@@ -53,11 +53,16 @@ export default function ReportPage() {
         const data = await res.json()
         if (cancelled) return
         if (data.reportJson) setReport(data.reportJson as EvaluationReport)
+        const storedTurns = (data.reportJson as EvaluationReport & { turn_scores?: TurnRubricScore[] })
+          ?.turn_scores
+        if (Array.isArray(storedTurns) && storedTurns.length > 0) {
+          setLiveScores(storedTurns)
+        }
         setMeta({
           targetRole: data.targetRole ?? "",
           difficulty: data.difficulty ?? "",
           interviewType: data.interviewType ?? "",
-          persona: data.planJson?.persona ?? "",
+          persona: data.planJson?.persona ?? data.reportJson?.persona ?? "",
         })
       } finally {
         if (!cancelled) setLoading(false)

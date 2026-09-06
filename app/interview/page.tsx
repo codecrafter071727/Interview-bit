@@ -292,6 +292,9 @@ export default function InterviewPage() {
           : state.interviewPlan,
         messages: state.messages,
         report: (report as never) ?? state.report,
+        startedAt: startedAtRef.current,
+        followUpCount: state.totalFollowUps,
+        turnScores: state.turnScores,
       })
       if (savedId) {
         reportId = savedId

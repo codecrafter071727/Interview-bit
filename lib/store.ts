@@ -232,6 +232,8 @@ interface SessionState {
   phase: InterviewPhase
   isFollowUp: boolean
   followUpCount: number
+  /** Cumulative follow-ups across the whole interview (never resets per round) */
+  totalFollowUps: number
   report: EvaluationReport | null
   turnScores: TurnRubricScore[]
 
@@ -272,6 +274,7 @@ const sessionDefaults = {
   phase: "opening" as InterviewPhase,
   isFollowUp: false,
   followUpCount: 0,
+  totalFollowUps: 0,
   report: null,
   turnScores: [] as TurnRubricScore[],
 }
@@ -294,6 +297,7 @@ export const useSessionStore = create<SessionState>()((set) => ({
       phase: "opening",
       isFollowUp: false,
       followUpCount: 0,
+      totalFollowUps: 0,
       messages: [],
       report: null,
       turnScores: [],
@@ -343,6 +347,7 @@ export const useSessionStore = create<SessionState>()((set) => ({
     set((state) => ({
       isFollowUp: true,
       followUpCount: state.followUpCount + 1,
+      totalFollowUps: state.totalFollowUps + 1,
     })),
   resetFollowUps: () => set({ isFollowUp: false, followUpCount: 0 }),
   setReport: (report) => set({ report }),
