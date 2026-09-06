@@ -103,8 +103,8 @@ export default function CodePane({ challenge, onSubmit, onCancel }: CodePaneProp
         : "Code"
 
   return (
-    <div className="flex flex-col h-full min-h-0 rounded-2xl border border-white/12 bg-[#0E0D0C]/95 backdrop-blur-xl overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.55)]">
-      <div className="flex items-start justify-between gap-3 px-4 py-3 border-b border-white/10">
+    <div className="flex flex-col h-full min-h-0 rounded-xl sm:rounded-2xl border border-white/12 bg-[#0E0D0C]/95 backdrop-blur-xl overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.55)]">
+      <div className="flex items-start justify-between gap-2 sm:gap-3 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-white/10">
         <div className="min-w-0">
           <div className="flex items-center gap-2 mb-1">
             <span className="text-[10px] uppercase tracking-[0.16em] text-emerald-300/80">
@@ -121,7 +121,7 @@ export default function CodePane({ challenge, onSubmit, onCancel }: CodePaneProp
             </span>
           </div>
           <h3 className="text-sm font-semibold text-white truncate">{challenge.title}</h3>
-          <p className="text-xs text-white/55 mt-1 leading-relaxed line-clamp-3">
+          <p className="text-xs text-white/55 mt-1 leading-relaxed line-clamp-2 sm:line-clamp-3">
             {challenge.prompt}
           </p>
         </div>
@@ -129,7 +129,7 @@ export default function CodePane({ challenge, onSubmit, onCancel }: CodePaneProp
           <select
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
-            className="text-xs bg-white/8 border border-white/15 rounded-lg px-2 py-1.5 text-white/80 focus:outline-none"
+            className="text-xs bg-white/8 border border-white/15 rounded-lg px-2 py-1.5 text-white/80 focus:outline-none max-w-[6.5rem] sm:max-w-none"
           >
             {LANG_OPTIONS.map((l) => (
               <option key={l} value={l} className="bg-[#1A1815]">
@@ -142,7 +142,7 @@ export default function CodePane({ challenge, onSubmit, onCancel }: CodePaneProp
 
       <div className="flex-1 min-h-0 flex font-mono text-[13px] leading-6">
         <div
-          className="select-none text-right text-white/25 px-2 py-3 border-r border-white/8 bg-black/20 overflow-hidden"
+          className="hidden sm:block select-none text-right text-white/25 px-2 py-3 border-r border-white/8 bg-black/20 overflow-hidden"
           aria-hidden
         >
           {Array.from({ length: lineCount }, (_, i) => (
@@ -155,7 +155,7 @@ export default function CodePane({ challenge, onSubmit, onCancel }: CodePaneProp
           onChange={(e) => setCode(e.target.value)}
           onKeyDown={onKeyDown}
           spellCheck={false}
-          className="flex-1 min-h-0 w-full resize-none bg-transparent text-white/90 p-3 focus:outline-none caret-emerald-300"
+          className="flex-1 min-h-0 w-full resize-none bg-transparent text-white/90 p-3 focus:outline-none caret-emerald-300 text-[16px] sm:text-[13px]"
           placeholder={
             challenge.kind === "api_sketch"
               ? "// Sketch routes, payloads, status codes…"
@@ -164,11 +164,11 @@ export default function CodePane({ challenge, onSubmit, onCancel }: CodePaneProp
         />
       </div>
 
-      <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-white/10 bg-black/30">
-        <p className="text-[11px] text-white/40">
+      <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-t border-white/10 bg-black/30">
+        <p className="hidden sm:block text-[11px] text-white/40">
           Tab inserts spaces · timer auto-submits
         </p>
-        <div className="flex gap-2">
+        <div className="flex gap-2 w-full sm:w-auto justify-end">
           {onCancel && (
             <button
               type="button"

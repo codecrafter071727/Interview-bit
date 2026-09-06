@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useRef, useCallback } from "react"
+import { useEffect, useState, useRef, useCallback, type RefObject } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { useSessionStore, useSettingsStore } from "../../lib/store"
@@ -76,6 +76,7 @@ export default function InterviewPage() {
   const [isFinished, setIsFinished] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const [transcriptOpen, setTranscriptOpen] = useState(true)
+  const [mobileTranscriptOpen, setMobileTranscriptOpen] = useState(false)
   const [artifact, setArtifact] = useState<ArtifactChallenge | null>(null)
   const [artifactPendingEval, setArtifactPendingEval] = useState(false)
   const chatEndRef = useRef<HTMLDivElement>(null)
@@ -102,7 +103,11 @@ export default function InterviewPage() {
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" })
-  }, [session.messages])
+  }, [session.messages, mobileTranscriptOpen, transcriptOpen])
+
+  useEffect(() => {
+    if (artifact) setMobileTranscriptOpen(false)
+  }, [artifact])
 
   useEffect(() => {
     if (session.currentRoundIndex !== lastRoundIndexRef.current) {
@@ -678,7 +683,7 @@ export default function InterviewPage() {
     session.messages.some((m) => m.role === "interviewer" && m.spoken === false)
 
   return (
-    <div className="relative w-full h-screen overflow-hidden bg-[#12100E] text-white">
+    <div className="relative w-full h-dvh max-h-dvh overflow-hidden bg-[#12100E] text-white">
       <div
         className="pointer-events-none absolute inset-0 opacity-80"
         style={{
@@ -687,13 +692,19 @@ export default function InterviewPage() {
         }}
       />
 
-      <header className="absolute top-0 inset-x-0 z-30 flex items-center justify-between px-5 py-4">
-        <Link href="/" className="text-white/70 text-sm font-medium hover:text-white transition-colors">
+      {/* ── Top bar ── */}
+      <header
+        className="absolute top-0 inset-x-0 z-30 flex items-center justify-between gap-2 px-3 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3"
+      >
+        <Link
+          href="/"
+          className="text-white/70 text-sm font-medium hover:text-white transition-colors shrink-0"
+        >
           InterviewAI
         </Link>
 
-        <div className="flex items-center gap-3">
-          <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 backdrop-blur-md">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 backdrop-blur-md">
             {plan.rounds.map((_, i) => (
               <div
                 key={i}
@@ -709,60 +720,87 @@ export default function InterviewPage() {
               />
             ))}
           </div>
-          <div className="hidden md:block px-3 py-1.5 rounded-full bg-white/5 border border-white/10 backdrop-blur-md text-[11px] text-white/55">
-            {session.persona}
-          </div>
-          <div className="px-3 py-1.5 rounded-full bg-white/5 border border-white/10 backdrop-blur-md text-xs text-white/70 tabular-nums">
+          <div className="px-2 sm:px-3 py-1 rounded-full bg-white/5 border border-white/10 backdrop-blur-md text-[11px] sm:text-xs text-white/70 tabular-nums truncate max-w-[7.5rem] sm:max-w-none">
             {progressLabel}
           </div>
-          <div className="px-3 py-1.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-md text-sm font-medium tabular-nums tracking-wide">
+          <div className="px-2 sm:px-3 py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-md text-xs sm:text-sm font-medium tabular-nums tracking-wide">
             {formatTimer(elapsed)}
           </div>
         </div>
 
-        <button
-          onClick={() => setInputMode(inputMode === "voice" ? "text" : "voice")}
-          disabled={Boolean(artifact)}
-          className="px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs text-white/70 hover:text-white hover:border-white/25 transition-colors disabled:opacity-40"
-        >
-          {inputMode === "voice" ? "Voice" : "Text"}
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {!artifact && (
+            <button
+              type="button"
+              onClick={() => setMobileTranscriptOpen(true)}
+              className="md:hidden px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] text-white/70"
+              aria-label="Open transcript"
+            >
+              Chat
+            </button>
+          )}
+          <button
+            onClick={() => setInputMode(inputMode === "voice" ? "text" : "voice")}
+            disabled={Boolean(artifact)}
+            className="px-2.5 sm:px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] sm:text-xs text-white/70 hover:text-white hover:border-white/25 transition-colors disabled:opacity-40"
+          >
+            {inputMode === "voice" ? "Voice" : "Text"}
+          </button>
+        </div>
       </header>
 
-      <div
-        className={`absolute inset-0 flex pt-14 pb-[220px] sm:pb-[200px] px-3 sm:px-6 gap-3 ${
-          artifact ? "items-stretch justify-center" : "items-center justify-center"
-        }`}
-      >
+      {/* ── Stage ── */}
+      {artifact ? (
         <div
-          className={`relative h-full min-h-0 ${
-            artifact ? "hidden md:block w-[38%] max-w-md shrink-0" : "w-full max-w-5xl"
-          }`}
+          className="absolute inset-x-0 z-20 flex items-stretch justify-center gap-3 px-2 sm:px-6"
+          style={{
+            top: "calc(3.25rem + env(safe-area-inset-top))",
+            bottom: "calc(4.75rem + env(safe-area-inset-bottom))",
+          }}
         >
-          <Avatar
-            state={avatarState}
-            audioLevel={voice.voiceState === "listening" ? voice.audioLevel : 0}
-            className="w-full h-full rounded-[1.25rem] shadow-[0_30px_120px_rgba(0,0,0,0.55)]"
-          />
-          <div className="absolute top-4 left-4 z-10 px-3 py-1.5 rounded-full bg-black/40 border border-white/10 backdrop-blur-md text-[11px] uppercase tracking-[0.14em] text-white/70 capitalize">
-            {topicLabel}
+          <div className="relative hidden md:block h-full min-h-0 w-[38%] max-w-md shrink-0">
+            <Avatar
+              state={avatarState}
+              audioLevel={0}
+              className="w-full h-full rounded-[1.25rem] shadow-[0_30px_120px_rgba(0,0,0,0.55)]"
+            />
+            <div className="absolute top-4 left-4 z-10 px-3 py-1.5 rounded-full bg-black/40 border border-white/10 text-[11px] uppercase tracking-[0.14em] text-white/70">
+              {topicLabel}
+            </div>
           </div>
-          <div className="absolute top-4 right-4 z-10 px-2.5 py-1 rounded-full bg-black/40 border border-white/10 text-[10px] text-white/50">
-            {session.difficulty}
-          </div>
-        </div>
-
-        {artifact && (
-          <div className="flex-1 min-w-0 min-h-0 max-w-3xl">
+          <div className="flex-1 min-w-0 min-h-0 w-full max-w-3xl">
             <CodePane
               challenge={artifact}
               onSubmit={handleArtifactSubmit}
               onCancel={handleArtifactSkip}
             />
           </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <div
+          className="absolute inset-x-0 flex items-center justify-center px-2 sm:px-6"
+          style={{
+            top: "calc(3.25rem + env(safe-area-inset-top))",
+            bottom: "calc(11.5rem + env(safe-area-inset-bottom))",
+          }}
+        >
+          <div className="relative w-full h-full max-w-5xl min-h-0">
+            <Avatar
+              state={avatarState}
+              audioLevel={voice.voiceState === "listening" ? voice.audioLevel : 0}
+              className="w-full h-full rounded-2xl sm:rounded-[1.25rem] shadow-[0_30px_120px_rgba(0,0,0,0.55)]"
+            />
+            <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-10 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-black/40 border border-white/10 backdrop-blur-md text-[10px] sm:text-[11px] uppercase tracking-[0.14em] text-white/70 capitalize max-w-[70%] truncate">
+              {topicLabel}
+            </div>
+            <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10 px-2 py-1 rounded-full bg-black/40 border border-white/10 text-[10px] text-white/50">
+              {session.difficulty}
+            </div>
+          </div>
+        </div>
+      )}
 
+      {/* ── Desktop transcript strip ── */}
       {!artifact && (
         <aside
           className={`absolute top-16 right-3 bottom-[210px] z-20 w-[min(300px,34vw)] hidden md:flex flex-col transition-opacity ${
@@ -782,56 +820,72 @@ export default function InterviewPage() {
                 Transcript
               </div>
               <div className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-2.5">
-                {recentMessages.length === 0 && !interviewerPending && !isAIThinking && (
-                  <p className="text-white/30 text-xs">Waiting for the interviewer…</p>
-                )}
-                {recentMessages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`text-[11px] leading-relaxed animate-in fade-in duration-300 ${
-                      msg.role === "interviewer" ? "text-white/75" : "text-emerald-200/80"
-                    }`}
-                  >
-                    <span className="opacity-40 mr-1">
-                      {msg.role === "interviewer" ? "I" : "You"}
-                    </span>
-                    {(() => {
-                      const text = typeof msg.content === "string" ? msg.content : ""
-                      return text.length > 160 ? `${text.slice(0, 160)}…` : text || "…"
-                    })()}
-                  </div>
-                ))}
-                {interviewerPending && (
-                  <div className="text-[11px] text-white/45 flex items-center gap-2">
-                    <span className="inline-flex gap-0.5">
-                      <span className="w-1 h-1 rounded-full bg-white/50 animate-pulse" />
-                      <span
-                        className="w-1 h-1 rounded-full bg-white/50 animate-pulse"
-                        style={{ animationDelay: "0.15s" }}
-                      />
-                      <span
-                        className="w-1 h-1 rounded-full bg-white/50 animate-pulse"
-                        style={{ animationDelay: "0.3s" }}
-                      />
-                    </span>
-                    Interviewer speaking…
-                  </div>
-                )}
-                {isAIThinking && (
-                  <div className="text-[11px] text-amber-200/70">Interviewer is thinking…</div>
-                )}
-                <div ref={chatEndRef} />
+                <TranscriptLines
+                  messages={recentMessages}
+                  interviewerPending={interviewerPending}
+                  isAIThinking={isAIThinking}
+                  endRef={chatEndRef}
+                />
               </div>
             </div>
           )}
         </aside>
       )}
 
-      <div className="absolute bottom-0 inset-x-0 z-30 px-4 pb-4 pt-8 bg-gradient-to-t from-black/80 via-black/40 to-transparent">
-        <div className="mx-auto w-full max-w-xl flex flex-col gap-3">
+      {/* ── Mobile transcript drawer ── */}
+      {mobileTranscriptOpen && !artifact && (
+        <div className="md:hidden fixed inset-0 z-40">
+          <button
+            type="button"
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            aria-label="Close transcript"
+            onClick={() => setMobileTranscriptOpen(false)}
+          />
+          <div
+            className="absolute inset-x-0 bottom-0 max-h-[72dvh] rounded-t-3xl border border-white/10 bg-[#161412] shadow-[0_-20px_60px_rgba(0,0,0,0.5)] flex flex-col"
+            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+          >
+            <div className="flex items-center justify-between px-4 pt-3 pb-2 border-b border-white/8">
+              <div className="w-10" />
+              <div className="flex flex-col items-center gap-1.5">
+                <div className="w-10 h-1 rounded-full bg-white/20" />
+                <span className="text-[10px] uppercase tracking-[0.16em] text-white/40">
+                  Transcript
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileTranscriptOpen(false)}
+                className="w-10 h-8 text-white/50 text-xs font-medium"
+              >
+                Close
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-3 min-h-[40vh]">
+              <TranscriptLines
+                messages={recentMessages}
+                interviewerPending={interviewerPending}
+                isAIThinking={isAIThinking}
+                endRef={chatEndRef}
+                mobile
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Bottom dock ── */}
+      <div
+        className="absolute bottom-0 inset-x-0 z-30 px-3 sm:px-4 pt-6 bg-gradient-to-t from-black/85 via-black/45 to-transparent"
+        style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+      >
+        <div className="mx-auto w-full max-w-xl flex flex-col gap-2.5 sm:gap-3">
           {artifact ? (
-            <p className="text-center text-xs text-white/50">
-              Coding pane open — submit before the timer ends. Mic is paused.
+            <p className="text-center text-xs text-white/50 py-2">
+              <span className="md:hidden">Full-screen exercise — submit before the timer ends.</span>
+              <span className="hidden md:inline">
+                Coding pane open — submit before the timer ends. Mic is paused.
+              </span>
             </p>
           ) : !isFinished && phase !== "done" ? (
             <>
@@ -875,7 +929,7 @@ export default function InterviewPage() {
                 </div>
               )}
 
-              <div className="flex gap-2 justify-center">
+              <div className="flex gap-2 justify-center pb-0.5">
                 <button
                   onClick={handleSkip}
                   disabled={!isInteractable}
@@ -903,5 +957,64 @@ export default function InterviewPage() {
         </div>
       </div>
     </div>
+  )
+}
+
+function TranscriptLines({
+  messages,
+  interviewerPending,
+  isAIThinking,
+  endRef,
+  mobile = false,
+}: {
+  messages: Array<{ id: string; role: string; content: string }>
+  interviewerPending: boolean
+  isAIThinking: boolean
+  endRef: RefObject<HTMLDivElement | null>
+  mobile?: boolean
+}) {
+  const textSize = mobile ? "text-[13px]" : "text-[11px]"
+  return (
+    <>
+      {messages.length === 0 && !interviewerPending && !isAIThinking && (
+        <p className="text-white/30 text-xs">Waiting for the interviewer…</p>
+      )}
+      {messages.map((msg) => {
+        const text = typeof msg.content === "string" ? msg.content : ""
+        const shown =
+          !mobile && text.length > 160 ? `${text.slice(0, 160)}…` : text || "…"
+        return (
+          <div
+            key={msg.id}
+            className={`${textSize} leading-relaxed ${
+              msg.role === "interviewer" ? "text-white/75" : "text-emerald-200/80"
+            }`}
+          >
+            <span className="opacity-40 mr-1">{msg.role === "interviewer" ? "I" : "You"}</span>
+            {shown}
+          </div>
+        )
+      })}
+      {interviewerPending && (
+        <div className={`${textSize} text-white/45 flex items-center gap-2`}>
+          <span className="inline-flex gap-0.5">
+            <span className="w-1 h-1 rounded-full bg-white/50 animate-pulse" />
+            <span
+              className="w-1 h-1 rounded-full bg-white/50 animate-pulse"
+              style={{ animationDelay: "0.15s" }}
+            />
+            <span
+              className="w-1 h-1 rounded-full bg-white/50 animate-pulse"
+              style={{ animationDelay: "0.3s" }}
+            />
+          </span>
+          Interviewer speaking…
+        </div>
+      )}
+      {isAIThinking && (
+        <div className={`${textSize} text-amber-200/70`}>Interviewer is thinking…</div>
+      )}
+      <div ref={endRef} />
+    </>
   )
 }
