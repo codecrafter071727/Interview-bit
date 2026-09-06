@@ -31,6 +31,10 @@ model User {
   longestStreak   Int      @default(0)
   lastInterviewAt DateTime?
 
+  // BYOK (bring your own keys) — encrypted at rest with AUTH_SECRET
+  aiKeyMode    String  @default("master") // master | custom
+  byokPayload  String? @db.Text           // encrypted JSON { groqKeys, geminiKeys }
+
   accounts       Account[]
   sessions       Session[]
   interviews     Interview[]
