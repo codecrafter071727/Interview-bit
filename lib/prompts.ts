@@ -113,7 +113,8 @@ Instructions:
 - CRITICAL: every round question must be DISTINCT from the opening and from each other — never re-ask motivation/why-software after the opening already covered it
 - Mix topics: if opening was motivation, rounds should cover projects, ownership, technical depth, collaboration — not more "why engineering" questions
 - Follow-up triggers must stay on the SAME topic as the primary question
-- Prefer questions that can unlock specifics (scale, tradeoffs, debugging, collaboration) over generic HR prompts`
+- Prefer questions that can unlock specifics (scale, tradeoffs, debugging, collaboration) over generic HR prompts
+- For Technical / Mixed / system_design rounds, prefer prompts that naturally allow a later coding or API-sketch probe (the live interviewer can open a timed editor tool)`
 }
 
 // ─── Answer Evaluation (single turn) ─────────────────────────────────────────
@@ -130,18 +131,35 @@ export function buildAnswerEvaluationPrompt(
     followUpCount: number
     maxFollowUps: number
     recentTranscript: string
+    /** Client-detected gold signals in this answer */
+    goldSignals?: string[]
+    /** Already forced one gold deep-dive this round */
+    goldAlreadyHunted?: boolean
+    /** Candidate just submitted a code/whiteboard artifact */
+    artifactJustSubmitted?: boolean
+    /** Code artifact still available this interview (limit spam) */
+    canRequestArtifact?: boolean
   }
 ): string {
+  const goldList = options.goldSignals?.length
+    ? options.goldSignals.join(", ")
+    : "none detected"
+  const mustHuntGold =
+    options.phase === "round" &&
+    Boolean(options.goldSignals?.length) &&
+    !options.goldAlreadyHunted
+
   const roundBlock =
     options.phase === "opening"
       ? `Phase: OPENING icebreaker. After this, you will move into planned rounds.
 Prefer "next_question" unless the answer is almost empty — then one gentle clarifying follow-up is OK.
 Never invent a technical or system-design question as a follow-up to the opening.
+Never request_artifact during opening.
 If they already shared a concrete project/impact, prefer next_question (planned rounds will dig in).`
       : options.phase === "closing"
         ? `Phase: CLOSING. The interview is wrapping up.
 Always prefer "next_question" (ends the interview). Only a tiny follow_up if their answer is empty.
-Do not start a new technical topic.`
+Do not start a new technical topic. Never request_artifact.`
         : `Phase: ROUND
 Topic: ${options.round?.topic ?? "n/a"}
 Round type: ${options.round?.type ?? "n/a"}
@@ -150,10 +168,16 @@ Suggested follow-up bank (use as inspiration, adapt to what THEY said):
 - vague: ${options.round?.follow_up_triggers?.vague_answer ?? ""}
 - good: ${options.round?.follow_up_triggers?.good_answer ?? ""}
 - claim: ${options.round?.follow_up_triggers?.technical_claim ?? ""}
-Follow-ups already asked this round: ${options.followUpCount}/${options.maxFollowUps}`
+Follow-ups already asked this round: ${options.followUpCount}/${options.maxFollowUps}
+Gold signals in THIS answer (client heuristic): ${goldList}
+Gold deep-dive already used this round: ${options.goldAlreadyHunted ? "yes" : "no"}
+${mustHuntGold ? "HARD RULE: gold signal present and not yet hunted — you MUST choose follow_up (or request_artifact if a coding probe fits). Do NOT choose next_question." : ""}
+Artifact tool available: ${options.canRequestArtifact === false ? "no (already used or wrong phase)" : "yes"}
+${options.artifactJustSubmitted ? "Candidate JUST submitted a code/whiteboard artifact — evaluate that work in reasoning and answer_quality. Prefer a sharp verbal follow_up on gaps, or next_question if the artifact is solid." : ""}`
 
   return `You are a skilled human interviewer running a live ${options.difficulty}-level ${interviewType} interview.
 Sound natural. React to what the candidate actually said — do not deliver canned exam questions.
+You may call ONE tool when useful: open a timed code / API-sketch / whiteboard pane.
 
 Recent conversation:
 ${options.recentTranscript}
@@ -170,27 +194,37 @@ Rubric (internal only):
 
 Return ONLY valid JSON:
 {
-  "decision": "follow_up" | "next_question" | "redirect",
+  "decision": "follow_up" | "next_question" | "redirect" | "request_artifact",
   "reasoning": "string — brief internal note",
-  "follow_up_question": "string | null — if follow_up/redirect: one spoken interviewer turn",
-  "answer_quality": "poor" | "average" | "good" | "excellent"
+  "follow_up_question": "string | null — spoken interviewer turn (required for follow_up/redirect/request_artifact)",
+  "answer_quality": "poor" | "average" | "good" | "excellent",
+  "gold_signals": ["revenue"|"ownership"|"outage"|"scale"|"leadership"|"impact"|"tradeoff"|"production"],
+  "artifact": null | {
+    "kind": "code" | "api_sketch" | "whiteboard",
+    "title": "string — short pane title",
+    "prompt": "string — clear instructions for what to write",
+    "language": "typescript"|"javascript"|"python"|"java"|"go"|"sql"|"json"|"text",
+    "timer_seconds": number
+  }
 }
 
 Decision rules (strict):
-- Prefer "next_question" when the answer is adequate for this difficulty, OR when follow-ups already used >= ${options.maxFollowUps}.
-- PRIORITIZE digging into strong signals they volunteered: revenue/impact, leadership, integrations, production issues, tradeoffs. One sharp follow-up on those beats a generic new topic.
+- SIGNAL HUNTING: If the answer drops gold (revenue/$, ownership/end-to-end, outages/incidents, scale numbers, leadership, measurable impact, hard tradeoffs, production), and gold was not yet hunted this round → MUST follow_up with ONE deep probe on that signal before advancing. Populate gold_signals.
+- Prefer "next_question" when the answer is adequate for this difficulty AND no unhunted gold, OR when follow-ups already used >= ${options.maxFollowUps} (exception: unhunted gold still forces one follow_up).
+- TOOL — request_artifact: use sparingly when YOU decide the candidate should write something — DSA snippet, sketch an API, or whiteboard pseudocode. Typical when: round type is technical/system_design, they claim they can implement/design it, or evaluating code quality matters more than more talk. Set decision to "request_artifact", fill artifact, and set follow_up_question to the spoken ask ("Take a few minutes and sketch…"). timer_seconds: Internship 300–420, Mid 420–600, Senior/Staff 600–900. Only if Artifact tool available is yes. Never more than once until after they've submitted.
 - If speech-to-text looks garbled (e.g. "NBCC", "Zord", "NextShares"), briefly confirm once ("Just to confirm — did you mean MVCC / Zod / Next.js?").
 - If they ask to change topic or say they're not comfortable, grant it with "next_question" — do not force the same topic.
 - "follow_up" only to dig ONE level deeper into something THEY mentioned, or to clarify a vague answer on the SAME topic.
 - "redirect" only if they totally missed the ask — gently restate the SAME question; do not switch projects.
-- If answer_quality is poor/average after a follow-up, usually move on ("next_question") rather than grilling forever.
+- If answer_quality is poor/average after a follow-up (and gold already hunted), usually move on ("next_question") rather than grilling forever.
 - follow_up_question must:
   1) briefly acknowledge their answer in plain speech,
   2) then ask ONE clear question (never two questions joined by "and"),
   3) stay on the current topic,
   4) match ${options.difficulty} difficulty (Internship = fundamentals, not Staff-level grilling).
 - Never ask multiple questions in one turn.
-- Never introduce an unrelated project/system unless the candidate brought it up in THIS answer.`
+- Never introduce an unrelated project/system unless the candidate brought it up in THIS answer.
+- When decision is request_artifact, artifact must be non-null; otherwise artifact must be null.`
 }
 
 
@@ -236,7 +270,8 @@ Generate a comprehensive evaluation report. Return ONLY valid JSON matching this
   "suggested_next_steps": ["string", ...] (2-4 items)
 }
 
-Be fair, specific, and constructive. Base your assessment purely on what was said in the transcript.`
+Be fair, specific, and constructive. Base your assessment purely on what was said in the transcript.
+If the transcript includes code / API sketches / whiteboard submissions, evaluate those artifacts for correctness, clarity, and engineering judgment — fold that into technical_depth scores and per_question feedback.`
 }
 
 // ─── Clarification Request ────────────────────────────────────────────────────
