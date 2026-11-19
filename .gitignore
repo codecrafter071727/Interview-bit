@@ -17,6 +17,7 @@ yarn-error.log*
 .pnpm-debug.log*
 
 # env files
+.env*
 
 # API keys
 grokkeys.md
@@ -27,4 +28,3 @@ grokkeys.md
 # typescript
 *.tsbuildinfo
 next-env.d.ts
-config.bat
